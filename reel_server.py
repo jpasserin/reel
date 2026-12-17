@@ -441,14 +441,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send({"error": "not found"}, status=404)
 
 
+class Server(ThreadingHTTPServer):
+    # Windows would otherwise let two programs listen on the same address, and
+    # the browser would then reach whichever was started first
+    allow_reuse_address = False
+
+
 def main(argv):
     def option(flag, default):
         return argv[argv.index(flag) + 1] if flag in argv else default
 
     start_projects(option("--projects", os.environ.get("REEL_PROJECTS") or default_root()))
     port = int(option("--port", PORT))
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"
+    try:
+        server = Server(("127.0.0.1", port), Handler)
+    except OSError:
+        sys.exit(f"{url} is already in use: Reel (or another program) is running there.\n"
+                 f"Close it first, or start Reel on another port:  python reel_server.py --port {port + 1}")
     print(f"Reel is running at {url}\nProjects folder: {ROOT}\n(close this window to stop it)")
     if "--no-browser" not in argv:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
