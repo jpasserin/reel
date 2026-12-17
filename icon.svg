@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1b1a18"/>
+  <!-- a 9:16 frame with a play triangle -->
+  <rect x="166" y="76" width="180" height="320" rx="28" fill="none" stroke="#e8ba34" stroke-width="26"/>
+  <path d="M232 186 L300 236 L232 286 Z" fill="#ece7dd"/>
+  <!-- the rhythm: fast, normal, slow -->
+  <g fill="#e8ba34">
+    <rect x="166" y="424" width="34" height="18" rx="9"/>
+    <rect x="212" y="424" width="56" height="18" rx="9"/>
+    <rect x="280" y="424" width="66" height="18" rx="9"/>
+  </g>
+</svg>

@@ -1,0 +1,103 @@
+# Reel
+
+Turn a set of drawings into an Instagram reel, without video editing software.
+
+Reel is a small app that runs on your PC: a Python program does the work and
+you use it from a page in your browser. You add drawings, order and frame them,
+set the rhythm, add a title card, an end card and one audio track, and it
+renders a 1080×1920 MP4 ready to post.
+
+Nothing leaves your computer: the page only talks to `127.0.0.1`.
+
+## Install
+
+You need three things on the PC:
+
+- **Python 3.10+**
+- **ffmpeg** on the PATH (`winget install Gyan.FFmpeg`, or `choco install ffmpeg`)
+- the two Python packages: `pip install -r requirements.txt`
+
+Then double-click **Reel.bat** (or run `python reel_server.py`). Your browser
+opens on the editor. Close the console window to stop it.
+
+Options: `--port 8765`, `--projects <folder>`, `--no-browser`.
+
+## Projects
+
+A project is a folder inside the projects folder (`Documents\Reel` by default,
+or wherever `--projects` / the `REEL_PROJECTS` variable points):
+
+```
+Documents\Reel\
+  My reel\
+    project.json     order, timings, framing, cards, settings
+    images\          the drawings you added
+    audio\           the music you added
+    removed\         images you deleted from the project (never erased)
+```
+
+In **Settings → Project** you can rename the project, open another one, start a
+new one, and pick the **export folder**. The video is saved there as
+`<project name>.mp4` (in the project folder when no export folder is set).
+
+**Montage file** saves or loads everything except the images themselves
+(order, speeds, framing, cards, settings) as one JSON file. Loading one into a
+project matches drawings by file name, so add the images first.
+
+## Building a reel
+
+- **Add images** with the button, or drop files on the page (JPG, PNG, GIF,
+  WebP, BMP). An animated GIF plays as a short loop.
+- Drawings are grouped **by month**, read from names like
+  `Character_2026-03_A_01` (`_YYYY-MM`). Others go in an *Undated* group at the
+  end. Drag a drawing to reorder it inside its month.
+- Click a drawing to **frame** it: drag to move, scroll to zoom. Space above and
+  below a drawing is filled with the drawing's own background.
+- Each drawing is **Fast, Normal or Slow**. You set the reel's total length;
+  the three durations follow from it.
+- Per drawing: a **slow zoom-in**, and a **crossfade or hard cut** into it (the
+  round button between two drawings).
+- **Duplicate** shows a drawing a second time with its own framing.
+- The **×** takes a drawing out of the reel but keeps it in the project;
+  *Delete from project* moves its file to `removed\`.
+
+### Title card and end card
+
+The first and last cards of the grid. Each has a heading, an Instagram handle,
+a time on screen, and optionally:
+
+- an **avatar**: any image of the project, shown in a circle, with its own zoom
+- a **background image**: any image of the project, framed (drag and zoom),
+  **blurred** and **darkened** so the text stays readable
+
+When a card has both, *Dragging moves* chooses which one the pointer moves.
+
+### Music and rhythm
+
+**Settings → Music**: choose one audio file (MP3, M4A, WAV, AAC, OGG, FLAC,
+Opus). It plays from its start, is cut at the end of the reel with a short
+fade-out, and is heard in *Play preview*. There is no audio editing.
+
+Enter the track's **tempo (BPM)** and Reel lists reel lengths at which every
+drawing lasts a round number of beats, so every change of drawing lands on a
+beat. The title and end cards are snapped to whole beats when you pick one.
+
+### Preview and render
+
+**Play preview** plays the reel at its real timing, with zoom, crossfades and
+music, starting from the selected drawing. **Render video** writes the MP4:
+H.264, 30 fps, a full picture every half second so phone editors scrub it
+smoothly, AAC audio (silent when there is no music).
+
+## Files
+
+| File | |
+|---|---|
+| `reel_server.py` | the local server: projects, uploads, previews, render jobs |
+| `reel_render.py` | the renderer: framing, cards, timeline, ffmpeg |
+| `index.html` | the editor page |
+| `test.py` | `python test.py` — rules, project files, cards, one small render |
+| `Reel.bat` | Windows launcher |
+
+Fonts: the cards and the month label use Segoe UI (Windows). Elsewhere Pillow's
+built-in font is used.

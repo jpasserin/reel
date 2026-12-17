@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reel</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #1b1a18; --panel: #25231f; --raised: #302d28; --line: #3b3832;
+    --text: #ece7dd; --muted: #a39c90; --accent: #e8ba34; --on-accent: #231f14;
+    --danger: #e0705c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+         display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible, select:focus-visible, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; white-space: nowrap; }
+  #projName { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .empty { margin: 60px auto; max-width: 420px; text-align: center; color: var(--muted); border: 2px dashed var(--line); border-radius: 12px; padding: 34px 20px; }
+  .empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 6px; }
+  body.dropping #gridWrap { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  .card.missing img { opacity: .5; }
+  header button { white-space: nowrap; flex: none; }
+  #stats { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  #stats b { color: var(--text); font-weight: 600; }
+  #saved { color: var(--muted); font-size: 12px; min-width: 60px; }
+  .spacer { flex: 1 0 0; }
+  #renderBox { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+  #saved { flex: none; }
+  #saved button { padding: 2px 8px; margin-left: 4px; color: var(--text); }
+  progress { flex: none; }
+  #renderMsg { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  progress { width: 140px; height: 8px; accent-color: var(--accent); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 372px; min-height: 0; }
+  #gridWrap { overflow-y: auto; padding: 6px 18px 40px; }
+  .group h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600;
+              margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+  .group h2 span { letter-spacing: 0; text-transform: none; font-weight: 400; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .card { position: relative; border-radius: 8px; overflow: hidden; background: var(--panel); border: 2px solid transparent; cursor: pointer; }
+  .card img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; background: var(--raised); }
+  [hidden] { display: none !important; }
+  .cell { position: relative; min-width: 0; }
+  .tx { position: absolute; left: -16px; top: calc(50% - 11px); z-index: 2; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+        display: grid; place-items: center; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tx.cut { background: var(--raised); border-color: var(--line); color: var(--muted); }
+  .tx:hover { border-color: var(--text); }
+  .card .zoomIcon { position: absolute; right: 6px; bottom: 34px; width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center;
+                    background: var(--accent); color: var(--on-accent); }
+  .card.selected { border-color: var(--accent); }
+  .card.dragging { opacity: .35; }
+  .card.dropBefore { box-shadow: -4px 0 0 0 var(--accent); }
+  .card.dropAfter { box-shadow: 4px 0 0 0 var(--accent); }
+  .card .tag { position: absolute; left: 6px; bottom: 34px; background: rgba(20,19,17,.78); border-radius: 4px; padding: 0 6px; font-size: 11px; color: var(--muted); }
+  .card.removed .tag { display: none; }
+  #speedInfo { color: var(--muted); font-size: 12px; margin: 2px 0 12px 100px; font-variant-numeric: tabular-nums; }
+  #speedInfo.warn { color: var(--danger); }
+  #beatInfo { margin: 2px 0 12px 100px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #beatInfo .state.ok { color: var(--accent); font-weight: 600; }
+  #beatInfo button { display: block; width: 100%; text-align: left; margin: 4px 0; font-size: 12px; white-space: normal; }
+  #beatInfo button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+  .card.removed img { opacity: .28; filter: grayscale(1); }
+  .card .secs { position: absolute; left: 6px; top: 6px; background: rgba(20,19,17,.78); border-radius: 4px; padding: 1px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .card.removed .secs { display: none; }
+  .card .removedTag { display: none; position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 12px; color: var(--text); letter-spacing: .06em; text-transform: uppercase; }
+  .card.removed .removedTag { display: block; }
+  .card .x { position: absolute; right: 5px; top: 5px; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1;
+             background: rgba(20,19,17,.78); border-color: transparent; font-size: 15px; }
+  .card .x:hover { background: var(--danger); color: #1b1a18; }
+  .speed { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .speed button { border: 0; border-radius: 0; background: transparent; padding: 5px 0; font-size: 12px; color: var(--muted); }
+  .speed button:hover { color: var(--text); }
+  .speed button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .card.removed .speed { visibility: hidden; }
+
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px 16px 30px; }
+  aside h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  aside section + section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+  #selName { font-weight: 600; word-break: break-all; }
+  #selSub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  #stage { width: 270px; aspect-ratio: 9 / 16; margin: 0 auto 6px; border-radius: 8px; overflow: hidden; background: var(--raised);
+           position: relative; touch-action: none; user-select: none; }
+  #stage img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #stage.pan { cursor: grab; } #stage.pan.dragging { cursor: grabbing; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  .row label { color: var(--muted); width: 92px; flex: none; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); min-width: 0; }
+  .row input[type=number], .row input[type=text], .row select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+  .row input[type=number] { width: 72px; }
+  .row input[type=text] { flex: 1; }
+  .row .unit { color: var(--muted); }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .btns button { flex: 1; white-space: nowrap; padding: 6px 8px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; flex: 1; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .keys { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  kbd { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 11px; }
+
+  /* settings: a floating panel under the header, so the drawing preview stays visible */
+  #settingsDlg { position: fixed; inset: auto auto auto 18px; top: 96px; margin: 0; width: 372px; max-width: calc(100vw - 36px);
+                 max-height: calc(100vh - 114px); overflow-y: auto; padding: 14px 16px 18px; z-index: 5; box-shadow: 0 12px 40px rgba(0,0,0,.55); }
+  #settingsDlg h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  #settingsDlg section + section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .dlgHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .dlgHead h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  #settingsBtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  dialog::backdrop { background: rgba(0,0,0,.7); }
+  dialog .media { height: min(78vh, 720px); aspect-ratio: 9 / 16; display: block; border-radius: 6px; background: #000; }
+  #playStage { position: relative; overflow: hidden; }
+  .playLayer, .playLayer img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .playLayer img.art { will-change: transform; }
+  dialog .foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  dialog .foot span { color: var(--muted); font-size: 12px; flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reel <span id="projName"></span></h1>
+  <div id="stats"></div>
+  <div id="saved"></div>
+  <div class="spacer"></div>
+  <div id="renderBox">
+    <span id="renderMsg"></span>
+    <progress id="renderBar" max="1" value="0" hidden></progress>
+    <button id="watchBtn" hidden>Watch video</button>
+    <button id="folderBtn" hidden>Open folder</button>
+    <button id="cancelBtn" hidden>Cancel</button>
+  </div>
+  <button id="settingsBtn" title="Project, export folder, music, timings and the month label">Settings</button>
+  <button id="addBtn" title="Add drawings to this project (you can also drop files on the page)">Add images</button>
+  <input type="file" id="addFiles" accept="image/*" multiple hidden>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+  <input type="file" id="aFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus" hidden>
+  <button id="playBtn">Play preview</button>
+  <button id="renderBtn" class="primary">Render video</button>
+</header>
+
+<main>
+  <div id="gridWrap"></div>
+  <aside>
+    <section id="itemPanel">
+      <h3>Selected drawing</h3>
+      <div id="selName"></div>
+      <div id="selSub"></div>
+      <div id="stage" class="pan"><img id="big" alt=""></div>
+      <div class="hint" id="stageHint">Drag to move. Scroll to zoom.</div>
+      <div id="framing">
+        <div class="row"><label for="zoom">Zoom</label><input id="zoom" type="range" min="1" max="3" step="0.01"></div>
+        <div class="btns">
+          <button id="fitBtn">Whole drawing</button>
+          <button id="fillBtn">Fill the frame</button>
+        </div>
+        <div class="row"><label>Time on screen</label>
+          <div class="seg" id="selSpeed">
+            <button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button>
+          </div>
+        </div>
+        <div class="check"><input type="checkbox" id="selZoom"><label for="selZoom">Slow zoom-in on this drawing</label></div>
+        <div class="check"><input type="checkbox" id="selFade"><label for="selFade">Crossfade into this drawing</label></div>
+        <div class="btns"><button id="dupBtn" title="Show this drawing a second time, with its own framing">Duplicate</button><button id="removeBtn"></button></div>
+        <div class="btns"><button id="deleteBtn" title="Take this image out of the project. The file is moved to the project's removed folder." hidden>Delete from project</button></div>
+      </div>
+      <div id="titleForm" hidden>
+        <div class="check"><input type="checkbox" id="tEnabled"><label for="tEnabled" id="tEnabledLbl">Show the title card</label></div>
+        <div class="row"><label for="tHeading">Title</label><input type="text" id="tHeading"></div>
+        <div class="row"><label for="tHandle">Instagram</label><input type="text" id="tHandle"></div>
+        <div class="row"><label for="tDur">Time on screen</label><input type="number" id="tDur" min="0.3" max="15" step="0.1"><span class="unit">s</span></div>
+        <div class="row"><label for="tAvatar">Avatar</label><select id="tAvatar" style="flex:1"></select></div>
+        <div class="row" id="tAvZoomRow"><label for="tAvZoom">Avatar zoom</label><input id="tAvZoom" type="range" min="1" max="6" step="0.01"></div>
+        <div class="row"><label for="tBg">Background</label><select id="tBg" style="flex:1"></select></div>
+        <div id="tBgRows">
+          <div class="row"><label for="tBgZoom">Zoom</label><input id="tBgZoom" type="range" min="1" max="3" step="0.01"></div>
+          <div class="row"><label for="tBgBlur">Blur</label><input id="tBgBlur" type="range" min="0" max="80" step="1"></div>
+          <div class="row"><label for="tBgDim">Darken</label><input id="tBgDim" type="range" min="0" max="0.85" step="0.01"></div>
+        </div>
+        <div class="row" id="tDragRow"><label>Dragging moves</label>
+          <div class="seg" id="tDrag" style="grid-template-columns:repeat(2,1fr)"><button data-d="bg">Background</button><button data-d="avatar">Avatar</button></div>
+        </div>
+      </div>
+      <div class="keys">
+        <kbd>&larr;</kbd> <kbd>&rarr;</kbd> select &nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> fast / normal / slow &nbsp; <kbd>Del</kbd> remove or restore &nbsp; <kbd>D</kbd> duplicate &nbsp; <kbd>Z</kbd> zoom-in &nbsp; <kbd>X</kbd> crossfade<br>Drag a drawing to reorder it inside its month.
+      </div>
+    </section>
+  </aside>
+</main>
+
+<dialog id="settingsDlg" aria-label="Reel settings">
+  <div class="dlgHead"><h2>Reel settings</h2><button id="settingsClose" aria-label="Close settings">Close</button></div>
+    <section>
+      <h3>Project</h3>
+      <div class="row"><label for="pName">Name</label><input type="text" id="pName"></div>
+      <div class="row"><label for="pList">Open</label><select id="pList" style="flex:1"></select><button id="pNew">New…</button></div>
+      <div class="row"><label for="pPath">Export folder</label><input type="text" id="pPath" placeholder="the project folder"><button id="pBrowse">Browse…</button></div>
+      <div class="hint" id="pOut" style="text-align:left;margin-left:100px;word-break:break-all"></div>
+      <div class="row"><label>Montage file</label><div class="btns" style="flex:1;margin:0">
+        <button id="exportBtn" title="Save the order, speeds, framing, cards and settings as a JSON file">Save…</button>
+        <button id="importBtn" title="Replace this montage with one saved earlier">Load…</button></div></div>
+    </section>
+
+    <section>
+      <h3>Music</h3>
+      <div class="row"><label>Track</label><span id="aName" style="flex:1;word-break:break-all"></span></div>
+      <div class="btns" style="margin-left:100px"><button id="aAdd">Choose audio…</button><button id="aRemove">Remove</button></div>
+      <div class="hint" style="text-align:left;margin-left:100px">One track, played from its start and cut at the end of the reel with a short fade-out.</div>
+      <div class="row"><label for="sBpm">Music tempo</label><input type="number" id="sBpm" min="30" max="300" step="1" placeholder="off" style="flex:none;width:72px"><span class="unit">BPM (beats per minute)</span></div>
+      <div id="beatInfo" hidden></div>
+    </section>
+
+    <section>
+      <h3>Rhythm</h3>
+      <div class="row"><label for="sTarget">Reel length</label><input type="text" id="sTarget" inputmode="numeric" style="flex:none;width:72px"><span class="unit">min:sec</span></div>
+      <div id="speedInfo"></div>
+      <div class="row"><label for="sFastR">Fast</label><input type="number" id="sFastR" min="0.1" max="1" step="0.05"><span class="unit">× Normal</span></div>
+      <div class="row"><label for="sSlowR">Slow</label><input type="number" id="sSlowR" min="1" max="5" step="0.1"><span class="unit">× Normal</span></div>
+      <div class="row"><label for="sFade">Crossfade</label><input type="number" id="sFade" min="0" max="1.5" step="0.05"><span class="unit">s (0 = hard cuts)</span></div>
+      <div class="row"><label>Slow zoom-in</label><div class="btns" style="flex:1;margin:0"><button id="zoomAll">On for all</button><button id="zoomNone">Off for all</button></div></div>
+      <div class="row"><label>Crossfades</label><div class="btns" style="flex:1;margin:0"><button id="fadeAll">On for all</button><button id="fadeNone">Off for all</button></div></div>
+    </section>
+
+    <section>
+      <h3>Month label</h3>
+      <div class="check"><input type="checkbox" id="sMonth"><label for="sMonth">Show the month on each drawing</label></div>
+      <div class="row"><label for="sLabelStyle">Style</label>
+        <select id="sLabelStyle" style="flex:1">
+          <option value="text">Text only</option>
+          <option value="dark">Dark capsule</option>
+          <option value="light">Light capsule</option>
+          <option value="shadow">Soft shadow</option>
+        </select></div>
+      <div class="row"><label for="sLabelOpacity">Opacity</label><input id="sLabelOpacity" type="range" min="0.1" max="1" step="0.05"></div>
+      <div class="row"><label for="sLabelSize">Size</label><input id="sLabelSize" type="range" min="20" max="64" step="1"></div>
+      <div class="row"><label for="sLabelY">Height</label><input id="sLabelY" type="range" min="0.03" max="0.95" step="0.005"></div>
+      <div class="row"><label for="sLabelX">Left–right</label><input id="sLabelX" type="range" min="0.1" max="0.9" step="0.01"></div>
+      <div class="btns" style="margin-left:100px"><button id="sLabelReset">Reset month label</button></div>
+      <div class="hint" style="text-align:left;margin-left:100px">Opacity applies to the capsule or the shadow. These settings apply to every drawing.</div>
+    </section>
+</dialog>
+
+<dialog id="playDlg">
+  <div class="media" id="playStage"></div>
+  <div class="foot"><span id="playInfo"></span><button id="playClose">Close</button></div>
+</dialog>
+<dialog id="videoDlg">
+  <video class="media" id="video" controls playsinline></video>
+  <audio id="music" preload="auto"></audio>
+  <div class="foot"><span id="videoInfo"></span><button id="videoClose">Close</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const TITLE = "__title__", END = "__end__";
+const isCard = n => n === TITLE || n === END;
+const cardOf = n => n === TITLE ? cfg.title : cfg.end;
+let cfg, meta, maxScale, tail, minNormal, ver, outPath = "", byId = {}, selected = null;
+// what is known about a drawing; a drawing whose image is not in the project is "missing"
+const M = n => meta[n] || { ar: 1.25, month: "", mkey: "9999-99", group: "", missing: true };
+const live = () => cfg.items.filter(i => i.include && !M(i.name).missing);
+const cardSecs = c => c.enabled ? +c.duration || 0 : 0;
+
+// ---------- helpers
+// seconds for fast / normal / slow, worked out from the target reel length
+function speeds() {
+  const s = cfg.settings, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
+  const units = live().reduce((a, i) => a + w[i.speed], 0);
+  const lead = cardSecs(cfg.title) + cardSecs(cfg.end);
+  const normal = units ? Math.max((s.target - lead - tail) / units, minNormal) : 0;
+  return { fast: w.fast * normal, normal, slow: w.slow * normal };
+}
+// reel lengths at which every drawing lasts a round number of beats
+const BEAT_STEPS = [1, 2, 3, 4, 6, 8];
+const beatNum = n => String(+n.toFixed(2));
+function beatOptions() {
+  const s = cfg.settings, bpm = +s.bpm;
+  if (!(bpm >= 30 && bpm <= 300)) return null;
+  const b = 60 / bpm, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
+  const units = live().reduce((a, i) => a + w[i.speed], 0);
+  if (!units) return { b, w, list: [] };
+  const beatsOf = c => c.enabled ? Math.max(1, Math.round((+c.duration || 0) / b)) : 0;
+  const leadBeats = beatsOf(cfg.title), endBeats = beatsOf(cfg.end);
+  const lead = +(leadBeats * b).toFixed(4), end = +(endBeats * b).toFixed(4);
+  const list = BEAT_STEPS.map(m => ({ m, lead, leadBeats, end, endBeats, target: lead + end + units * m * b + tail }))
+    .filter(o => o.target <= 600);
+  return { b, w, list };
+}
+function updateBeat() {
+  const box = $("beatInfo"), o = beatOptions();
+  box.hidden = !o;
+  if (!o) return;
+  const s = cfg.settings, near = v => Math.abs(v - Math.round(v)) < 0.01;
+  const nb = SP.normal / o.b;
+  const titleOk = [cfg.title, cfg.end].every(c => !c.enabled || near(c.duration / o.b));
+  const cur = near(nb) && titleOk ? o.list.find(x => x.m === Math.round(nb) && Math.abs(x.target - s.target) < 0.02) : null;
+  const grid = v => near(v * 2);          // whole or half beats
+  const off = [["Fast", o.w.fast], ["Slow", o.w.slow]].filter(([, r]) => !o.list.every(x => grid(x.m * r)) && !grid(2 * r)).map(([n]) => n);
+  box.innerHTML = "";
+  const st = document.createElement("div");
+  st.className = "state" + (cur ? " ok" : "");
+  st.textContent = cur ? `On the beat: one beat is ${o.b.toFixed(3)} s.`
+    : `One beat is ${o.b.toFixed(3)} s. Pick a length to put every change of drawing on a beat:`;
+  box.append(st);
+  for (const x of o.list) {
+    const bt = document.createElement("button");
+    bt.type = "button";
+    bt.setAttribute("aria-pressed", String(x === cur));
+    bt.textContent = `${fmt(x.target)}  ·  Fast ${beatNum(x.m * o.w.fast)} · Normal ${x.m} · Slow ${beatNum(x.m * o.w.slow)} beats`
+      + (x.leadBeats ? `  ·  title ${x.leadBeats}` : "") + (x.endBeats ? `  ·  end ${x.endBeats}` : "");
+    bt.addEventListener("click", () => {
+      s.target = +x.target.toFixed(4);
+      if (cfg.title.enabled) cfg.title.duration = x.lead;
+      if (cfg.end.enabled) cfg.end.duration = x.end;
+      if (isCard(selected)) fillCardForm();
+      $("sTarget").value = fmt(s.target);
+      refreshAll(false); save();
+    });
+    box.append(bt);
+  }
+  if (off.length) {
+    const n = document.createElement("div");
+    n.textContent = `${off.join(" and ")} drawings fall between beats with the current × Normal values (0.5 and 1.5 keep them on the beat).`;
+    box.append(n);
+  }
+}
+let SP = null;
+const secs = it => SP[it.speed];
+const monthName = k => k === "9999-99" ? "Undated" : new Date(k + "-15").toLocaleString("en", { month: "long", year: "numeric" });
+function parseTime(v) {
+  const m = String(v).trim().match(/^(\d+):(\d{1,2})$/);
+  const t = m ? +m[1] * 60 + +m[2] : +v;
+  return t > 0 ? t : null;
+}
+const fmt = s => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+// month by month; inside a month, the order of cfg.items (set by drag and drop)
+const playOrder = () => cfg.items.map((it, i) => [it, i]).sort((a, b) => M(a[0].name).mkey.localeCompare(M(b[0].name).mkey) || a[1] - b[1]).map(p => p[0]);
+const fillScale = ar => Math.max(1, (16 / 9) / ar);
+function clampItem(it) {
+  const ar = M(it.name).ar;
+  it.scale = Math.min(Math.max(it.scale, 1), maxScale);
+  const xr = (it.scale - 1) / 2, yr = Math.abs(1 - it.scale * ar * 9 / 16) / 2;
+  it.x = Math.min(Math.max(it.x, -xr), xr);
+  it.y = Math.min(Math.max(it.y, -yr), yr);
+}
+const LABEL = { x: 0.5, y: 0.108, style: "text", opacity: 0.5, size: 30 };
+const labelQuery = () => { const s = cfg.settings;
+  return `&lx=${(+s.label_x).toFixed(3)}&ly=${(+s.label_y).toFixed(3)}&ls=${s.label_style}&lo=${(+s.label_opacity).toFixed(2)}&lz=${+s.label_size}`; };
+const MISSING_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160"><rect width="90" height="160" fill="#302d28"/><text x="45" y="78" font-family="Segoe UI,sans-serif" font-size="8" fill="#a39c90" text-anchor="middle">Image missing</text><text x="45" y="90" font-family="Segoe UI,sans-serif" font-size="6" fill="#a39c90" text-anchor="middle">add it with Add images</text></svg>');
+const previewUrl = (it, w, label) => M(it.name).missing ? MISSING_IMG :
+  `/preview?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}&label=${label ? 1 : 0}` + (label ? labelQuery() : "") + `&v=${ver}`;
+const labelUrl = (it, w) =>
+  `/label?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}` + labelQuery() + `&v=${ver}`;
+// a title or end card, drawn by the renderer from the options as they are on the page
+const cardUrl = (id, w) => {
+  const { enabled, duration, ...look } = cardOf(id);
+  return `/card?w=${w}&c=${encodeURIComponent(JSON.stringify(look))}&v=${ver}`;
+};
+
+// ---------- saving
+// One save at a time. The server refuses a save from a page that is out of date
+// (the montage was changed in another window), so two windows cannot overwrite each other.
+let saveTimer = null, rev = 0, saving = false, dirty = false, stale = false;
+function save() {
+  if (stale) return;
+  $("saved").textContent = "Saving…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 350);
+}
+async function flush() {
+  if (stale) return;
+  if (saving) { dirty = true; return; }
+  saving = true; dirty = false;
+  try {
+    const r = await fetch("/api/config?rev=" + rev, { method: "POST", body: JSON.stringify(cfg) });
+    const j = await r.json();
+    if (r.status === 409) { stale = true; showStale(); }
+    else if (r.ok) { rev = j.rev; outPath = j.output; showProject(); $("saved").textContent = "Saved"; }
+    else $("saved").textContent = "Not saved";
+  } catch { $("saved").textContent = "Not saved"; }
+  saving = false;
+  if (dirty && !stale) flush();
+}
+// finish any pending save before something that changes the project on the server
+async function settle() {
+  clearTimeout(saveTimer);
+  while (saving) await new Promise(r => setTimeout(r, 50));
+  await flush();
+  return !stale;
+}
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", body: body === undefined ? "" : typeof body === "string" || body instanceof Blob ? body : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "request failed");
+  return j;
+}
+function showProject() {
+  $("projName").textContent = "· " + cfg.name;
+  document.title = cfg.name + " · Reel";
+  $("pOut").textContent = "The video is saved as " + outPath;
+  $("aName").textContent = cfg.audio || "No music";
+  $("aRemove").disabled = !cfg.audio;
+}
+function showStale() {
+  $("saved").innerHTML = 'Changed in another window. <button id="reloadBtn">Reload</button>';
+  $("saved").style.color = "var(--danger)";
+  $("reloadBtn").addEventListener("click", () => location.reload());
+}
+
+// ---------- stats
+function updateStats() {
+  SP = speeds();
+  const inc = live();
+  let t = inc.reduce((a, i) => a + secs(i), 0) + cardSecs(cfg.title) + cardSecs(cfg.end);
+  if (t) t += tail;
+  const n = { fast: 0, normal: 0, slow: 0 };
+  inc.forEach(i => n[i.speed]++);
+  $("stats").innerHTML = `<b>${inc.length}</b> drawings &nbsp;·&nbsp; <b>${fmt(t)}</b> &nbsp;·&nbsp; ${n.fast} fast, ${n.normal} normal, ${n.slow} slow`
+    + (cfg.items.length - inc.length ? ` &nbsp;·&nbsp; ${cfg.items.length - inc.length} removed` : "");
+  const over = t > cfg.settings.target + 0.05;
+  $("speedInfo").classList.toggle("warn", over);
+  $("speedInfo").textContent = over
+    ? `Too many drawings for ${fmt(cfg.settings.target)}: at the shortest timing the reel runs ${fmt(t)}.`
+    : `Fast ${SP.fast.toFixed(2)} s · Normal ${SP.normal.toFixed(2)} s · Slow ${SP.slow.toFixed(2)} s`;
+  updateBeat();
+}
+
+// ---------- grid
+function buildGrid() {
+  const wrap = $("gridWrap");
+  wrap.innerHTML = "";
+  const sections = [];
+  sections.push({ name: "Opening", items: [TITLE] });
+  for (const it of playOrder()) {
+    const g = M(it.name).mkey;
+    let s = sections.find(x => x.key === g);
+    if (!s) sections.push(s = { key: g, name: monthName(g), items: [] });
+    s.items.push(it.id);
+  }
+  sections.push({ name: "Closing", items: [END] });
+  for (const s of sections) {
+    const div = document.createElement("div");
+    div.className = "group";
+    const h = document.createElement("h2");
+    h.textContent = s.name;
+    if (s.key) {
+      const c = document.createElement("span");
+      c.dataset.count = s.key;
+      h.append(c);
+    }
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    for (const n of s.items) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      if (isCard(n)) cell.append(titleCard(n));
+      else cell.append(transitionButton(byId[n]), card(byId[n]));
+      grid.append(cell);
+    }
+    div.append(h, grid);
+    wrap.append(div);
+    if (s.name === "Opening" && !cfg.items.length) {
+      const e = document.createElement("div");
+      e.className = "empty";
+      e.innerHTML = "<b>No drawings yet</b>Use <i>Add images</i>, or drop image files anywhere on this page.";
+      wrap.append(e);
+    }
+  }
+  refreshCounts();
+}
+function refreshCounts() {
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const items = cfg.items.filter(i => M(i.name).mkey === el.dataset.count);
+    const inc = items.filter(i => i.include && !M(i.name).missing);
+    el.textContent = `${inc.length} of ${items.length} · ${inc.reduce((a, i) => a + secs(i), 0).toFixed(1)} s`;
+  });
+}
+function titleCard(id) {
+  const what = id === TITLE ? "Title card" : "End card";
+  const el = document.createElement("div");
+  el.className = "card"; el.dataset.name = id; el.tabIndex = 0;
+  el.innerHTML = `<img alt="${what}" loading="lazy"><span class="secs"></span><span class="removedTag">Off</span>
+    <div class="speed"><button disabled style="grid-column:1/4;color:var(--muted)">${what}</button></div>`;
+  el.addEventListener("click", () => select(id));
+  el.addEventListener("keydown", e => { if (e.key === "Enter") select(id); });
+  return el;
+}
+const ICON_ZOOM = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14M5 7h4M7 5v4"/></svg>';
+const ICON_FADE = '<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="5.8" cy="8" r="4.3" fill="currentColor" opacity=".6"/><circle cx="10.2" cy="8" r="4.3" fill="currentColor" opacity=".6"/></svg>';
+const ICON_CUT = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 2.5v11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+// the round button in the gap before a drawing: crossfade into it, or hard cut
+function transitionButton(it) {
+  const b = document.createElement("button");
+  b.className = "tx";
+  b.addEventListener("click", () => toggleFade(it));
+  return b;
+}
+function toggleFade(it) { it.fade = !it.fade; refreshCard(it.id); refreshPanel(); save(); }
+function toggleZoom(it) { it.zoom = !it.zoom; refreshCard(it.id); refreshPanel(); save(); }
+function card(it) {
+  const el = document.createElement("div");
+  el.className = "card"; el.dataset.name = it.id; el.tabIndex = 0;
+  el.draggable = true;
+  el.innerHTML = `<img alt="" loading="lazy" draggable="false"><span class="secs"></span><span class="removedTag">Removed</span><span class="tag"></span><span class="zoomIcon" title="Slow zoom-in is on">${ICON_ZOOM}</span>
+    <button class="x" title="Remove from the reel" aria-label="Remove or restore"></button>
+    <div class="speed"><button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button></div>`;
+  el.querySelector("img").alt = it.name;
+  el.querySelector(".tag").textContent = [M(it.name).group, it.copy ? "copy" : ""].filter(Boolean).join(" · ");
+  el.querySelector(".tag").hidden = !el.querySelector(".tag").textContent;
+  el.classList.toggle("missing", !!M(it.name).missing);
+  el.addEventListener("dragstart", e => {
+    dragName = it.id;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", it.id);
+    setTimeout(() => el.classList.add("dragging"));
+  });
+  el.addEventListener("dragend", () => { dragName = null; el.classList.remove("dragging"); clearDropMarks(); });
+  el.addEventListener("dragover", e => {
+    // only inside the same month
+    if (!dragName || dragName === it.id || M(byId[dragName].name).mkey !== M(it.name).mkey) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const r = el.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    clearDropMarks();
+    el.classList.add(after ? "dropAfter" : "dropBefore");
+  });
+  el.addEventListener("dragleave", () => el.classList.remove("dropBefore", "dropAfter"));
+  el.addEventListener("drop", e => {
+    if (!dragName || dragName === it.id || M(byId[dragName].name).mkey !== M(it.name).mkey) return;
+    e.preventDefault();
+    const after = el.classList.contains("dropAfter");
+    moveItem(dragName, it.id, after);
+  });
+  el.addEventListener("click", () => select(it.id));
+  el.addEventListener("keydown", e => { if (e.key === "Enter") select(it.id); });
+  el.querySelector(".x").addEventListener("click", e => { e.stopPropagation(); toggleRemove(it); });
+  el.querySelectorAll(".speed button").forEach(b =>
+    b.addEventListener("click", e => { e.stopPropagation(); setSpeed(it, b.dataset.s); }));
+  return el;
+}
+let dragName = null;
+const clearDropMarks = () => document.querySelectorAll(".dropBefore, .dropAfter").forEach(c => c.classList.remove("dropBefore", "dropAfter"));
+function moveItem(name, target, after) {
+  const moved = byId[name];
+  cfg.items.splice(cfg.items.indexOf(moved), 1);
+  cfg.items.splice(cfg.items.indexOf(byId[target]) + (after ? 1 : 0), 0, moved);
+  cfg.items = playOrder();                       // keep the saved list in play order
+  const a = cardEl(name).parentNode, b = cardEl(target).parentNode;
+  b.parentNode.insertBefore(a, after ? b.nextSibling : b);
+  clearDropMarks();
+  save();
+}
+const cardEl = name => document.querySelector(`.card[data-name="${CSS.escape(name)}"]`);
+function refreshCard(name, image) {
+  const el = cardEl(name);
+  if (!el) return;
+  el.classList.toggle("selected", selected === name);
+  if (isCard(name)) {
+    el.classList.toggle("removed", !cardOf(name).enabled);
+    el.querySelector(".secs").textContent = (+cardOf(name).duration).toFixed(2) + " s";
+    if (image) el.querySelector("img").src = cardUrl(name, 200);
+    return;
+  }
+  const it = byId[name];
+  el.classList.toggle("removed", !it.include);
+  el.querySelector(".secs").textContent = secs(it).toFixed(2) + " s";
+  const x = el.querySelector(".x");
+  x.textContent = it.include ? "×" : "+";
+  x.title = it.copy ? "Delete this copy" : it.include ? "Remove from the reel" : "Put back in the reel";
+  el.querySelector(".zoomIcon").hidden = !it.zoom || !it.include;
+  const tx = el.parentNode.querySelector(".tx");
+  tx.hidden = !it.include;
+  tx.classList.toggle("cut", !it.fade);
+  tx.innerHTML = it.fade ? ICON_FADE : ICON_CUT;
+  tx.title = it.fade ? "Crossfade into this drawing (click for a hard cut)" : "Hard cut into this drawing (click for a crossfade)";
+  tx.setAttribute("aria-label", tx.title);
+  el.querySelectorAll(".speed button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === it.speed));
+  if (image) el.querySelector("img").src = previewUrl(it, 200, false);
+}
+function refreshAll(images) {
+  updateStats();
+  refreshCard(TITLE, images); refreshCard(END, images);
+  cfg.items.forEach(i => refreshCard(i.id, images));
+  updateStats(); refreshCounts(); refreshPanel();
+}
+
+// ---------- edits
+function setSpeed(it, s) { it.speed = s; refreshAll(false); save(); }
+function toggleRemove(it) {
+  if (it.copy) return deleteCopy(it);
+  it.include = !it.include; refreshAll(false); save();
+}
+// a copy shows the same drawing a second time, with its own framing and speed
+function duplicate(it) {
+  if (!it) return;
+  let n = 2;
+  while (byId[it.name + "#" + n]) n++;
+  const c = { ...it, id: it.name + "#" + n, copy: true, include: true };
+  cfg.items.splice(cfg.items.indexOf(it) + 1, 0, c);
+  byId[c.id] = c;
+  buildGrid(); refreshAll(true); select(c.id);
+  cardEl(c.id).scrollIntoView({ block: "nearest" });
+  save();
+}
+function deleteCopy(it) {
+  const i = cfg.items.indexOf(it);
+  const next = cfg.items[i - 1] || cfg.items[i + 1];
+  cfg.items.splice(i, 1);
+  delete byId[it.id];
+  if (selected === it.id) selected = null;
+  buildGrid(); refreshAll(true);
+  if (!selected) select(next.id);
+  save();
+}
+
+// ---------- selection + side panel
+function select(name) {
+  const old = selected;
+  selected = name;
+  if (old) refreshCard(old);
+  refreshCard(name);
+  refreshPanel();
+  refreshBig();
+}
+function refreshPanel() {
+  const isTitle = isCard(selected);
+  $("framing").hidden = isTitle || !selected;
+  $("titleForm").hidden = !isTitle;
+  if (isTitle) {
+    const c = cardOf(selected), movable = !!(c.bg || c.avatar);
+    $("stage").classList.toggle("pan", movable);
+    $("stageHint").style.visibility = movable ? "visible" : "hidden";
+    $("selName").textContent = selected === TITLE ? "Title card" : "End card";
+    $("selSub").textContent = selected === TITLE ? "Shown first, before the drawings" : "Shown last, after the drawings";
+    fillCardForm();
+    return;
+  }
+  $("stage").classList.add("pan");
+  $("stageHint").style.visibility = "visible";
+  $("stageHint").textContent = "Drag to move. Scroll to zoom.";
+  const it = byId[selected];
+  if (!it) return;
+  $("selName").textContent = it.name + (it.copy ? " (copy)" : "");
+  $("selSub").textContent = [M(it.name).group, M(it.name).month, M(it.name).missing ? "image missing" : "", it.include ? "" : "removed from the reel"].filter(Boolean).join(" · ");
+  $("deleteBtn").hidden = it.copy || (it.include && !M(it.name).missing);
+  $("zoom").max = maxScale;
+  $("zoom").value = it.scale;
+  document.querySelectorAll("#selSpeed button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === it.speed));
+  $("selZoom").checked = it.zoom;
+  $("selFade").checked = it.fade;
+  $("removeBtn").textContent = it.copy ? "Delete this copy" : it.include ? "Remove from the reel" : "Put back in the reel";
+}
+// the large preview is drawn by the same code as the final video, so it is exact
+let bigLoading = false, bigDirty = false;
+function refreshBig() {
+  if (!selected) return;
+  if (bigLoading) { bigDirty = true; return; }
+  bigLoading = true;
+  const url = isCard(selected) ? cardUrl(selected, 540) : previewUrl(byId[selected], 540, cfg.settings.month_label);
+  const im = new Image();
+  im.onload = im.onerror = () => {
+    $("big").src = url;
+    bigLoading = false;
+    if (bigDirty) { bigDirty = false; refreshBig(); }
+  };
+  im.src = url;
+}
+let thumbTimer = null;
+function framingChanged() {
+  const it = byId[selected];
+  clampItem(it);
+  $("zoom").value = it.scale;
+  refreshBig();
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => refreshCard(it.id, true), 250);
+  save();
+}
+
+// drag to move, wheel to zoom
+const stage = $("stage");
+let drag = null;
+// a card's background always covers the frame; its avatar crop stays inside its picture
+function clampCard(c) {
+  if (c.bg && !M(c.bg).missing) {
+    const ar = M(c.bg).ar, tall = ar >= 16 / 9;
+    c.bg_scale = Math.min(Math.max(+c.bg_scale || 1, 1), maxScale);
+    const xr = (tall ? c.bg_scale - 1 : c.bg_scale * (16 / 9) / ar - 1) / 2;
+    const yr = (tall ? c.bg_scale * ar * 9 / 16 - 1 : c.bg_scale - 1) / 2;
+    c.bg_x = Math.min(Math.max(+c.bg_x || 0, -xr), xr);
+    c.bg_y = Math.min(Math.max(+c.bg_y || 0, -yr), yr);
+  }
+  if (c.avatar && !M(c.avatar).missing) {
+    const ar = M(c.avatar).ar;
+    c.avatar_zoom = Math.min(Math.max(+c.avatar_zoom || 0.8, 1 / 6), Math.min(1, ar));
+    const hx = c.avatar_zoom / 2, hy = c.avatar_zoom / ar / 2;
+    c.avatar_x = Math.min(Math.max(+c.avatar_x, hx), 1 - hx);
+    c.avatar_y = Math.min(Math.max(+c.avatar_y, hy), 1 - hy);
+  }
+}
+let cardDrag = "bg";
+// which of the two the pointer moves on this card
+const dragWhat = c => (cardDrag === "avatar" && c.avatar) || !c.bg ? (c.avatar ? "avatar" : null) : "bg";
+let cardTimer = null;
+function cardChanged() {
+  const c = cardOf(selected), id = selected;
+  clampCard(c);
+  refreshAll(false);
+  refreshBig();
+  clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => refreshCard(id, true), 250);
+  save();
+}
+stage.addEventListener("pointerdown", e => {
+  if (!selected) return;
+  if (isCard(selected)) {
+    const c = cardOf(selected), what = dragWhat(c);
+    if (!what) return;
+    drag = { px: e.clientX, py: e.clientY, what, x: what === "bg" ? c.bg_x : c.avatar_x, y: what === "bg" ? c.bg_y : c.avatar_y };
+  } else {
+    const it = byId[selected];
+    drag = { px: e.clientX, py: e.clientY, x: it.x, y: it.y };
+  }
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add("dragging");
+});
+stage.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const r = stage.getBoundingClientRect();
+  const dx = (e.clientX - drag.px) / r.width, dy = (e.clientY - drag.py) / r.height;
+  if (isCard(selected)) {
+    const c = cardOf(selected);
+    if (drag.what === "bg") { c.bg_x = drag.x + dx; c.bg_y = drag.y + dy; }
+    else {               // the picture slides under the circle (470 of the frame's 1080 wide)
+      const d = 470 / 1080;
+      c.avatar_x = drag.x - dx / d * c.avatar_zoom;
+      c.avatar_y = drag.y - dy * (16 / 9) / d * c.avatar_zoom / M(c.avatar).ar;
+    }
+    cardChanged();
+    return;
+  }
+  const it = byId[selected];
+  it.x = drag.x + dx;
+  it.y = drag.y + dy;
+  framingChanged();
+});
+const endDrag = () => { drag = null; stage.classList.remove("dragging"); };
+stage.addEventListener("pointerup", endDrag);
+stage.addEventListener("pointercancel", endDrag);
+stage.addEventListener("wheel", e => {
+  if (!selected) return;
+  const k = Math.exp(-e.deltaY * 0.0015);
+  if (isCard(selected)) {
+    const c = cardOf(selected), what = dragWhat(c);
+    if (!what) return;
+    e.preventDefault();
+    if (what === "bg") c.bg_scale *= k; else c.avatar_zoom /= k;
+    cardChanged(); fillCardForm();
+    return;
+  }
+  e.preventDefault();
+  const it = byId[selected];
+  it.scale *= k;
+  framingChanged();
+}, { passive: false });
+$("zoom").addEventListener("input", e => { byId[selected].scale = +e.target.value; framingChanged(); });
+$("fitBtn").addEventListener("click", () => { const it = byId[selected]; it.scale = 1; it.x = 0; it.y = 0; framingChanged(); });
+$("fillBtn").addEventListener("click", () => { const it = byId[selected]; it.scale = fillScale(M(it.name).ar); it.x = 0; it.y = 0; framingChanged(); });
+$("removeBtn").addEventListener("click", () => toggleRemove(byId[selected]));
+$("dupBtn").addEventListener("click", () => duplicate(byId[selected]));
+document.querySelectorAll("#selSpeed button").forEach(b => b.addEventListener("click", () => setSpeed(byId[selected], b.dataset.s)));
+
+// title card and end card form (one form, filled from whichever is selected)
+function fillCardForm() {
+  if (!isCard(selected)) return;
+  const c = cardOf(selected), what = selected === TITLE ? "title" : "end";
+  $("tEnabledLbl").textContent = `Show the ${what} card`;
+  $("tEnabled").checked = c.enabled;
+  for (const [id, key] of [["tHeading", "heading"], ["tHandle", "handle"], ["tAvatar", "avatar"], ["tBg", "bg"],
+                           ["tBgZoom", "bg_scale"], ["tBgBlur", "bg_blur"], ["tBgDim", "bg_dim"]])
+    if (document.activeElement !== $(id)) $(id).value = c[key];
+  if (document.activeElement !== $("tDur")) $("tDur").value = +(+c.duration).toFixed(2);
+  $("tAvZoom").value = 1 / c.avatar_zoom;
+  $("tAvZoomRow").hidden = !c.avatar;
+  $("tBgRows").hidden = !c.bg;
+  $("tDragRow").hidden = !(c.bg && c.avatar);
+  const moving = dragWhat(c);
+  document.querySelectorAll("#tDrag button").forEach(b => b.setAttribute("aria-pressed", b.dataset.d === moving));
+  $("stageHint").textContent = moving ? `Drag to move the ${moving === "bg" ? "background" : "avatar"}. Scroll to zoom it.` : "Drag to move. Scroll to zoom.";
+}
+function bindTitle() {
+  for (const id of ["tAvatar", "tBg"]) {
+    $(id).innerHTML = "";
+    $(id).append(new Option("None", ""), ...Object.keys(meta).sort().map(n => new Option(n, n)));
+  }
+  const on = (id, ev, fn) => $(id).addEventListener(ev, e => {
+    if (!isCard(selected)) return;
+    fn(cardOf(selected), e.target);
+    cardChanged();
+  });
+  on("tEnabled", "change", (c, t) => c.enabled = t.checked);
+  on("tHeading", "input", (c, t) => c.heading = t.value);
+  on("tHandle", "input", (c, t) => c.handle = t.value);
+  on("tDur", "input", (c, t) => { if (+t.value > 0) c.duration = +t.value; });
+  on("tAvatar", "change", (c, t) => { c.avatar = t.value; c.avatar_x = c.avatar_y = 0.5; });
+  on("tAvZoom", "input", (c, t) => c.avatar_zoom = 1 / +t.value);
+  on("tBg", "change", (c, t) => { c.bg = t.value; c.bg_scale = 1; c.bg_x = c.bg_y = 0; });
+  on("tBgZoom", "input", (c, t) => c.bg_scale = +t.value);
+  on("tBgBlur", "input", (c, t) => c.bg_blur = +t.value);
+  on("tBgDim", "input", (c, t) => c.bg_dim = +t.value);
+  document.querySelectorAll("#tDrag button").forEach(b => b.addEventListener("click", () => { cardDrag = b.dataset.d; fillCardForm(); }));
+}
+
+// rhythm settings
+function bindSettings() {
+  const s = cfg.settings;
+  $("sTarget").value = fmt(s.target);
+  $("sTarget").addEventListener("change", e => {
+    const t = parseTime(e.target.value);
+    if (t) { s.target = t; refreshAll(false); save(); }
+    e.target.value = fmt(s.target);
+  });
+  // project
+  $("pName").value = cfg.name;
+  $("pName").addEventListener("input", e => { if (e.target.value.trim()) { cfg.name = e.target.value.trim(); showProject(); save(); } });
+  $("pPath").value = cfg.export_path;
+  $("pPath").addEventListener("change", e => { cfg.export_path = e.target.value.trim(); save(); });
+  $("pBrowse").addEventListener("click", async () => {
+    $("pBrowse").disabled = true;
+    try {
+      const j = await post("/api/browse?start=" + encodeURIComponent(cfg.export_path || ""));
+      if (j.path) { cfg.export_path = $("pPath").value = j.path; save(); }
+    } catch (err) { alert("Could not open the folder window: " + err.message); }
+    $("pBrowse").disabled = false;
+  });
+  const num = (id, key, lo, hi) => {
+    $(id).value = s[key];
+    $(id).addEventListener("input", e => {
+      const v = +e.target.value;
+      if (!(v >= lo && v <= hi)) return;
+      s[key] = v; refreshAll(false); save();
+    });
+  };
+  num("sFastR", "fast_ratio", 0.1, 1); num("sSlowR", "slow_ratio", 1, 5); num("sFade", "fade", 0, 1.5);
+  $("sBpm").value = s.bpm || "";
+  $("sBpm").addEventListener("input", e => {
+    const v = +e.target.value;
+    if (e.target.value !== "" && !(v >= 30 && v <= 300)) return;
+    s.bpm = v || 0; updateBeat(); save();
+  });
+  $("sMonth").checked = s.month_label;
+  $("sMonth").addEventListener("change", e => { s.month_label = e.target.checked; refreshBig(); save(); });
+  // month label look and position: one setting for every drawing
+  for (const k in LABEL) if (s["label_" + k] === undefined || s["label_" + k] === null) s["label_" + k] = LABEL[k];
+  const ctl = { x: "sLabelX", y: "sLabelY", style: "sLabelStyle", opacity: "sLabelOpacity", size: "sLabelSize" };
+  const showLabel = () => {
+    for (const k in ctl) $(ctl[k]).value = s["label_" + k];
+    $("sLabelOpacity").disabled = s.label_style === "text";
+  };
+  showLabel();
+  for (const k in ctl) $(ctl[k]).addEventListener(k === "style" ? "change" : "input", e => {
+    s["label_" + k] = k === "style" ? e.target.value : +e.target.value;
+    showLabel(); refreshBig(); save();
+  });
+  $("sLabelReset").addEventListener("click", () => {
+    for (const k in LABEL) s["label_" + k] = LABEL[k];
+    showLabel(); refreshBig(); save();
+  });
+  const setAll = (key, v) => { cfg.items.forEach(i => i[key] = v); refreshAll(false); save(); };
+  $("zoomAll").addEventListener("click", () => setAll("zoom", true));
+  $("zoomNone").addEventListener("click", () => setAll("zoom", false));
+  $("fadeAll").addEventListener("click", () => setAll("fade", true));
+  $("fadeNone").addEventListener("click", () => setAll("fade", false));
+  $("selZoom").addEventListener("change", () => toggleZoom(byId[selected]));
+  $("selFade").addEventListener("change", () => toggleFade(byId[selected]));
+}
+
+// keyboard
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, select, textarea") || document.querySelector("dialog[open]:not(#settingsDlg)")) return;
+  const names = [TITLE, ...playOrder().map(i => i.id), END];
+  const i = names.indexOf(selected);
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    const j = Math.min(Math.max(i + (e.key === "ArrowRight" ? 1 : -1), 0), names.length - 1);
+    select(names[j]);
+    cardEl(names[j]).scrollIntoView({ block: "nearest" });
+    e.preventDefault();
+    return;
+  }
+  const it = byId[selected];
+  if (!it) return;
+  if ("123".includes(e.key)) setSpeed(it, ["fast", "normal", "slow"]["123".indexOf(e.key)]);
+  if (e.key === "Delete" || e.key === "Backspace") { toggleRemove(it); e.preventDefault(); }
+  if (e.key === "d" || e.key === "D") duplicate(it);
+  if (e.key === "z" || e.key === "Z") toggleZoom(it);
+  if (e.key === "x" || e.key === "X") toggleFade(it);
+});
+
+// ---------- play preview: the reel at its real timing, with the slow zoom-in and the
+// crossfades, drawn in the browser (same timing rules as the renderer)
+const ZOOM_RATE = 0.02, ZOOM_MAX = 0.07;
+let playRaf = null;
+function playPreview() {
+  let seq = [];
+  if (cfg.title.enabled) seq.push({ art: cardUrl(TITLE, 540), d: +cfg.title.duration, label: "Title card", id: TITLE, zoom: false, fade: true });
+  playOrder().filter(i => i.include && !M(i.name).missing).forEach(i => seq.push({
+    art: previewUrl(i, 540, false), lab: cfg.settings.month_label ? labelUrl(i, 540) : null,
+    d: secs(i), label: i.name + (i.copy ? " (copy)" : ""), id: i.id, zoom: i.zoom, fade: i.fade }));
+  if (cfg.end.enabled) seq.push({ art: cardUrl(END, 540), d: +cfg.end.duration, label: "End card", id: END, zoom: false, fade: true });
+  if (!seq.length) return;
+  const count = seq.length, first = Math.max(0, seq.findIndex(s => s.id === selected));
+  const offset = seq.slice(0, first).reduce((a, s) => a + s.d, 0);      // where the music is at that point
+  seq = seq.slice(first);
+  const starts = [], fades = [];
+  let total = 0;
+  seq.forEach((s, k) => {
+    starts.push(total);
+    total += s.d;
+    // a short drawing gets a short crossfade; a drawing set to hard cut gets none
+    fades.push(k > 0 && s.fade ? Math.min(+cfg.settings.fade, 0.3 * Math.min(s.d, seq[k - 1].d)) : 0);
+  });
+  total += tail;
+
+  const stage = $("playStage"), layers = new Map();
+  stage.innerHTML = "";
+  const layer = k => {
+    if (layers.has(k) || !seq[k]) return layers.get(k);
+    const el = document.createElement("div");
+    el.className = "playLayer";
+    el.style.zIndex = k;
+    el.style.opacity = 0;
+    const art = new Image();
+    art.className = "art";
+    art.src = seq[k].art;
+    el.append(art);
+    if (seq[k].lab) { const lab = new Image(); lab.src = seq[k].lab; el.append(lab); }
+    stage.append(el);
+    layers.set(k, el);
+    return el;
+  };
+  let i = 0, t0 = null, shown = -1;
+  const frame = now => {
+    if (t0 === null) t0 = now;
+    const t = (now - t0) / 1000;
+    if (t >= total) { $("playDlg").close(); return; }
+    while (i + 1 < seq.length && t >= starts[i + 1]) i++;
+    const local = t - starts[i], fd = fades[i];
+    layer(i); layer(i + 1);                              // the next one loads ahead of time
+    for (const [k, el] of layers) {
+      if (k < i - 1 || (k === i - 1 && local >= fd)) { el.remove(); layers.delete(k); continue; }
+      el.style.opacity = k === i ? (local < fd ? local / fd : 1) : k < i ? 1 : 0;
+      const z = seq[k].zoom ? 1 + Math.min(ZOOM_RATE * Math.max(t - starts[k], 0), ZOOM_MAX) : 1;
+      el.firstChild.style.transform = `scale(${z})`;
+    }
+    if (shown !== i) {
+      shown = i;
+      $("playInfo").textContent = `${first + i + 1} / ${count} · ${seq[i].label} · ${seq[i].d.toFixed(2)} s`;
+    }
+    playRaf = requestAnimationFrame(frame);
+  };
+  $("playDlg").showModal();
+  $("playInfo").textContent = "Loading…";
+  const start = () => {
+    if (cfg.audio) { const m = $("music"); m.currentTime = offset; m.play().catch(() => {}); }
+    playRaf = requestAnimationFrame(frame);
+  };
+  const img = layer(0).firstChild;
+  if (img.complete) start(); else img.onload = img.onerror = start;
+  layer(1);
+}
+$("playBtn").addEventListener("click", playPreview);
+$("playClose").addEventListener("click", () => $("playDlg").close());
+$("playDlg").addEventListener("close", () => { cancelAnimationFrame(playRaf); $("music").pause(); $("playStage").innerHTML = ""; });
+
+// ---------- render
+let pollTimer = null;
+async function poll() {
+  clearTimeout(pollTimer);
+  let j;
+  try {
+    j = await (await fetch("/api/status")).json();
+  } catch (e) {                       // one missed answer must not stop the progress
+    $("renderMsg").textContent = "No answer from the editor, retrying…";
+    pollTimer = setTimeout(poll, 1500);
+    return;
+  }
+  const busy = j.state === "rendering";
+  $("renderBtn").disabled = busy;
+  $("renderBar").hidden = $("cancelBtn").hidden = !busy;
+  $("watchBtn").hidden = $("folderBtn").hidden = j.state !== "done";
+  if (busy) {
+    $("renderBar").value = j.total ? j.done / j.total : 0;
+    $("renderMsg").textContent = !j.total ? "Starting…"
+      : j.done >= j.total ? "Finishing the file…"
+      : `Rendering ${Math.floor(100 * j.done / j.total)}%`;
+    pollTimer = setTimeout(poll, 500);
+  } else if (j.state === "done") {
+    $("renderMsg").textContent = `Rendered ${j.output.split(/[\\/]/).pop()}`;
+    $("renderMsg").title = j.output;
+  } else {
+    $("renderMsg").textContent = j.state === "error" ? "Render failed: " + j.message : j.message;
+  }
+}
+$("renderBtn").addEventListener("click", async () => {
+  if (!await settle()) {
+    $("renderMsg").textContent = "This window is out of date. Reload it, then render.";
+    return;
+  }
+  $("renderBtn").disabled = true;
+  $("renderMsg").textContent = "Starting…";
+  try {
+    const r = await fetch("/api/render", { method: "POST" });
+    if (!r.ok && r.status !== 409) throw new Error((await r.json()).error || r.status);
+  } catch (e) {
+    $("renderBtn").disabled = false;
+    $("renderMsg").textContent = "Could not start the render: " + e.message;
+    return;
+  }
+  poll();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+$("cancelBtn").addEventListener("click", () => fetch("/api/cancel", { method: "POST" }));
+$("folderBtn").addEventListener("click", () => fetch("/api/open-folder", { method: "POST" }));
+$("watchBtn").addEventListener("click", () => {
+  $("video").src = "/video?t=" + Date.now();
+  $("videoInfo").textContent = outPath;
+  $("videoDlg").showModal();
+  $("video").play().catch(() => {});
+});
+$("videoClose").addEventListener("click", () => $("videoDlg").close());
+$("videoDlg").addEventListener("close", () => { $("video").pause(); $("video").removeAttribute("src"); $("video").load(); });
+
+// ---------- settings panel (not modal: the grid and the preview stay usable behind it)
+function toggleSettings(open) {
+  const d = $("settingsDlg");
+  if (open === undefined) open = !d.open;
+  if (open) {
+    d.style.top = Math.round(document.querySelector("header").getBoundingClientRect().bottom + 8) + "px";
+    d.show();
+  } else d.close();
+  $("settingsBtn").setAttribute("aria-expanded", open);
+}
+$("settingsBtn").addEventListener("click", () => toggleSettings());
+$("settingsClose").addEventListener("click", () => toggleSettings(false));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("settingsDlg").open) toggleSettings(false); });
+
+// ---------- export / import the montage as a JSON file
+$("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(cfg, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${cfg.name.replace(/[<>:"/\\|?*]/g, " ").trim() || "reel"}.montage.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (!confirm(`Replace the current montage with "${file.name}"?\n\nThe current one is kept as project.backup.json in the project folder.`)) return;
+  if (!await settle()) return;
+  try {
+    const j = await post("/api/import", await file.text());
+    if (j.missing.length) alert(`Loaded. ${j.missing.length} drawing(s) named in the file are not in this project and were left out. Add those images, then load the file again:\n\n` + j.missing.join("\n"));
+    location.reload();
+  } catch (err) { alert("Could not load this file: " + err.message); }
+});
+
+// ---------- adding images and music (button, or files dropped on the page)
+const IMAGE_RE = /\.(jpe?g|png|gif|webp|bmp)$/i, AUDIO_RE = /\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i;
+async function addFiles(files) {
+  const images = files.filter(f => IMAGE_RE.test(f.name)), audio = files.filter(f => AUDIO_RE.test(f.name));
+  const todo = [...images.map(f => [f, "image"]), ...audio.slice(0, 1).map(f => [f, "audio"])];
+  if (!todo.length) { if (files.length) alert("None of these files is a picture or an audio file Reel can use."); return; }
+  if (!await settle()) return;
+  const failed = [];
+  for (let i = 0; i < todo.length; i++) {
+    const [f, kind] = todo[i];
+    $("renderMsg").textContent = `Adding ${i + 1} of ${todo.length}…`;
+    try { await post(`/api/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`, f); }
+    catch (err) { failed.push(`${f.name}: ${err.message}`); }
+  }
+  if (failed.length) alert("Not added:\n\n" + failed.join("\n"));
+  location.reload();
+}
+$("addBtn").addEventListener("click", () => $("addFiles").click());
+$("addFiles").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; addFiles(f); });
+$("aAdd").addEventListener("click", () => $("aFile").click());
+$("aFile").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; addFiles(f); });
+$("aRemove").addEventListener("click", async () => { if (await settle()) { await post("/api/audio-remove"); location.reload(); } });
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+document.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add("dropping"); } });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+document.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.body.classList.remove("dropping");
+  addFiles([...e.dataTransfer.files]);
+});
+$("deleteBtn").addEventListener("click", async () => {
+  const it = byId[selected];
+  if (!it || !confirm(`Take "${it.name}" out of this project?\n\nIts file is moved to the project's "removed" folder.`)) return;
+  if (!await settle()) return;
+  try { await post("/api/image-delete", { name: it.name }); location.reload(); }
+  catch (err) { alert("Could not delete: " + err.message); }
+});
+
+// ---------- projects
+$("pList").addEventListener("change", async e => {
+  if (!await settle()) return;
+  try { await post("/api/project/open", { slug: e.target.value }); location.reload(); }
+  catch (err) { alert(err.message); location.reload(); }
+});
+$("pNew").addEventListener("click", async () => {
+  const name = prompt("Name of the new project");
+  if (!name || !name.trim() || !await settle()) return;
+  try { await post("/api/project/new", { name: name.trim() }); location.reload(); }
+  catch (err) { alert(err.message); }
+});
+
+// ---------- start
+(async () => {
+  const st = await (await fetch("/api/state")).json();
+  cfg = st.config; meta = st.meta; maxScale = st.max_scale; tail = st.tail; minNormal = st.min_normal; ver = st.version + "." + st.rev; rev = st.rev;
+  outPath = st.output;
+  $("pList").append(...st.projects.map(p => new Option(p.name, p.slug, false, p.slug === st.current)));
+  if (cfg.audio) $("music").src = "/audio?v=" + ver;
+  cfg.items.forEach(i => byId[i.id] = i);
+  // each drawing has its own zoom-in and crossfade switch; older montages had one zoom setting for all
+  cfg.items.forEach(i => { if (i.zoom === undefined) i.zoom = cfg.settings.zoom !== false; if (i.fade === undefined) i.fade = true; });
+  cfg.items = playOrder();
+  SP = speeds();
+  bindTitle(); bindSettings(); showProject(); buildGrid(); refreshAll(true);
+  select(cfg.items.length ? playOrder()[0].id : TITLE);
+  poll();
+})();
+</script>
+</body>
+</html>

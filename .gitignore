@@ -1,0 +1,13 @@
+# projects live outside the repo (Documents/Reel); never commit drawings, audio or renders
+projects/
+*.mp4
+*.part.mp4
+
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
