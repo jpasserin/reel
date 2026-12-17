@@ -102,6 +102,8 @@ BPM is set (*First beat at* shifts the lines onto the track's first beat).
   and the reel gets longer or shorter.
 - Cuts **snap to the beats** when you come close; hold **Alt**, or untick
   *Snap to beats*, to place them freely.
+- Each drawing carries its two switches, top left: **crossfade / hard cut**
+  into it, and **zoom in / out / off**. Click to change them.
 - **Space** or *Play* plays from the playhead; click the ruler or the waveform
   to move it.
 
