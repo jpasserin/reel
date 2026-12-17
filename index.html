@@ -228,6 +228,8 @@
         </div>
         <div class="row"><label for="selDur">Exact time</label><input type="number" id="selDur" min="0.1" max="120" step="0.01"><span class="unit">s</span>
           <button id="selDurAuto" title="Forget the time set by hand: back to the number of beats">Auto</button></div>
+        <div class="row"><label for="selMonth">Month</label><input type="month" id="selMonth" style="flex:1;min-width:0" title="The month this drawing plays in. Dragging it onto a drawing of another month does the same.">
+          <button id="selMonthAuto" title="Back to the month in the drawing's name">Reset</button></div>
         <div class="row"><label>Slow zoom</label>
           <div class="seg" id="selZoom">
             <button data-z="in">In</button><button data-z="out">Out</button><button data-z="off">Off</button>
@@ -352,7 +354,9 @@ function parseTime(v) {
 }
 const fmt = s => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 // month by month; inside a month, the order of cfg.items (set by drag and drop)
-const playOrder = () => cfg.items.map((it, i) => [it, i]).sort((a, b) => M(a[0].name).mkey.localeCompare(M(b[0].name).mkey) || a[1] - b[1]).map(p => p[0]);
+// the month a drawing plays in: the one it was moved to, else the one in its name
+const mk = it => it.month || M(it.name).mkey;
+const playOrder = () => cfg.items.map((it, i) => [it, i]).sort((a, b) => mk(a[0]).localeCompare(mk(b[0])) || a[1] - b[1]).map(p => p[0]);
 const fillScale = ar => Math.max(1, (16 / 9) / ar);
 function clampItem(it) {
   const ar = M(it.name).ar;
@@ -365,10 +369,11 @@ const LABEL = { x: 0.5, y: 0.108, style: "text", opacity: 0.5, size: 30 };
 const labelQuery = () => { const s = cfg.settings;
   return `&lx=${(+s.label_x).toFixed(3)}&ly=${(+s.label_y).toFixed(3)}&ls=${s.label_style}&lo=${(+s.label_opacity).toFixed(2)}&lz=${+s.label_size}`; };
 const MISSING_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160"><rect width="90" height="160" fill="#302d28"/><text x="45" y="78" font-family="Segoe UI,sans-serif" font-size="8" fill="#a39c90" text-anchor="middle">Image missing</text><text x="45" y="90" font-family="Segoe UI,sans-serif" font-size="6" fill="#a39c90" text-anchor="middle">add it with Add images</text></svg>');
+const monthQuery = it => it.month ? `&m=${it.month}` : "";
 const previewUrl = (it, w, label) => M(it.name).missing ? MISSING_IMG :
-  `/preview?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}&label=${label ? 1 : 0}` + (label ? labelQuery() : "") + `&v=${ver}`;
+  `/preview?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}&label=${label ? 1 : 0}` + (label ? labelQuery() + monthQuery(it) : "") + `&v=${ver}`;
 const labelUrl = (it, w) =>
-  `/label?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}` + labelQuery() + `&v=${ver}`;
+  `/label?name=${encodeURIComponent(it.name)}&scale=${it.scale.toFixed(4)}&x=${it.x.toFixed(4)}&y=${it.y.toFixed(4)}&w=${w}` + labelQuery() + monthQuery(it) + `&v=${ver}`;
 // a title or end card, drawn by the renderer from the options as they are on the page
 const cardUrl = (id, w) => {
   const { enabled, duration, ...look } = cardOf(id);
@@ -444,7 +449,7 @@ function buildGrid() {
   const sections = [];
   sections.push({ name: "Opening", items: [TITLE] });
   for (const it of playOrder()) {
-    const g = M(it.name).mkey;
+    const g = mk(it);
     let s = sections.find(x => x.key === g);
     if (!s) sections.push(s = { key: g, name: monthName(g), items: [] });
     s.items.push(it.id);
@@ -482,7 +487,7 @@ function buildGrid() {
 }
 function refreshCounts() {
   document.querySelectorAll("[data-count]").forEach(el => {
-    const items = cfg.items.filter(i => M(i.name).mkey === el.dataset.count);
+    const items = cfg.items.filter(i => mk(i) === el.dataset.count);
     const inc = items.filter(i => i.include && !M(i.name).missing);
     el.textContent = `${inc.length} of ${items.length} · ${inc.reduce((a, i) => a + secs(i), 0).toFixed(1)} s`;
   });
@@ -534,8 +539,8 @@ function card(it) {
   });
   el.addEventListener("dragend", () => { dragName = null; el.classList.remove("dragging"); clearDropMarks(); });
   el.addEventListener("dragover", e => {
-    // only inside the same month
-    if (!dragName || dragName === it.id || M(byId[dragName].name).mkey !== M(it.name).mkey) return;
+    // inside its month, or onto a drawing of another month to move it there
+    if (!dragName || dragName === it.id) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const r = el.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
@@ -544,7 +549,7 @@ function card(it) {
   });
   el.addEventListener("dragleave", () => el.classList.remove("dropBefore", "dropAfter"));
   el.addEventListener("drop", e => {
-    if (!dragName || dragName === it.id || M(byId[dragName].name).mkey !== M(it.name).mkey) return;
+    if (!dragName || dragName === it.id) return;
     e.preventDefault();
     const after = el.classList.contains("dropAfter");
     moveItem(dragName, it.id, after);
@@ -559,14 +564,25 @@ function card(it) {
 }
 let dragName = null;
 const clearDropMarks = () => document.querySelectorAll(".dropBefore, .dropAfter").forEach(c => c.classList.remove("dropBefore", "dropAfter"));
+// put a drawing in another month (its own month again: nothing to remember)
+function setMonth(it, month, quiet) {
+  if (month === M(it.name).mkey) delete it.month; else it.month = month;
+  if (quiet) return;
+  cfg.items = playOrder();
+  buildGrid(); refreshAll(true); save();
+  const el = cardEl(it.id);
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
 function moveItem(name, target, after) {
-  const moved = byId[name];
+  const moved = byId[name], month = mk(byId[target]), changed = month !== mk(moved);
+  setMonth(moved, month, true);
   cfg.items.splice(cfg.items.indexOf(moved), 1);
   cfg.items.splice(cfg.items.indexOf(byId[target]) + (after ? 1 : 0), 0, moved);
   cfg.items = playOrder();                       // keep the saved list in play order
   const a = cardEl(name).parentNode, b = cardEl(target).parentNode;
   b.parentNode.insertBefore(a, after ? b.nextSibling : b);
   clearDropMarks();
+  if (changed) { buildGrid(); refreshAll(true); }
   save();
 }
 const cardEl = name => document.querySelector(`.card[data-name="${CSS.escape(name)}"]`);
@@ -678,7 +694,7 @@ function refreshPanel() {
   const it = byId[selected];
   if (!it) return;
   $("selName").textContent = it.name + (it.copy ? " (copy)" : "");
-  $("selSub").textContent = [M(it.name).group, M(it.name).month, M(it.name).missing ? "image missing" : "", it.include ? "" : "removed from the reel"].filter(Boolean).join(" · ");
+  $("selSub").textContent = [M(it.name).group, it.month ? "moved to " + monthName(it.month) : M(it.name).month, M(it.name).missing ? "image missing" : "", it.include ? "" : "removed from the reel"].filter(Boolean).join(" · ");
   $("deleteBtn").hidden = it.copy || (it.include && !M(it.name).missing);
   $("zoom").max = maxScale;
   $("zoom").value = it.scale;
@@ -687,6 +703,8 @@ function refreshPanel() {
   document.querySelectorAll("#selZoom button").forEach(b => b.setAttribute("aria-pressed", b.dataset.z === it.zoom));
   if (document.activeElement !== $("selDur")) $("selDur").value = +secs(it).toFixed(2);
   $("selDurAuto").disabled = !custom(it);
+  if (document.activeElement !== $("selMonth")) $("selMonth").value = mk(it) === "9999-99" ? "" : mk(it);
+  $("selMonthAuto").disabled = !it.month;
   $("selFade").checked = it.fade;
   $("removeBtn").textContent = it.copy ? "Delete this copy" : it.include ? "Remove from the reel" : "Put back in the reel";
 }
@@ -932,6 +950,11 @@ function bindSettings() {
     it.dur = v;
     refreshAll(false); save();
   });
+  $("selMonth").addEventListener("change", e => {
+    const it = byId[selected];
+    if (it && /^\d{4}-\d{2}$/.test(e.target.value)) setMonth(it, e.target.value);
+  });
+  $("selMonthAuto").addEventListener("click", () => { const it = byId[selected]; if (it && it.month) setMonth(it, M(it.name).mkey); });
   $("selDurAuto").addEventListener("click", () => { const it = byId[selected]; if (it) { delete it.dur; refreshAll(false); save(); } });
   $("selFade").addEventListener("change", () => toggleFade(byId[selected]));
 }

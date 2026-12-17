@@ -126,6 +126,11 @@ def jpeg(im, quality=85):
     return buf.getvalue()
 
 
+def label_month(q):
+    """The month written on a drawing: the one it was moved to (m=), else the one in its name."""
+    return R.month_name(q["m"]) if R.valid_month(q.get("m")) else R.month_of(q["name"])
+
+
 def new_item(name):
     return {"name": name, "id": name, "include": True, "beats": R.DEFAULT_BEATS,
             "scale": 1.0, "x": 0.0, "y": 0.0, "zoom": "in", "fade": True}
@@ -231,12 +236,12 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/label":
                     # the month label alone, on a transparent background (Play preview lays it
                     # over the drawing so it stays still while the drawing zooms)
-                    layer = R.label_layer(frame, R.month_of(q["name"]), w / R.W, opts) or Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                    layer = R.label_layer(frame, label_month(q), w / R.W, opts) or Image.new("RGBA", (w, h), (0, 0, 0, 0))
                     buf = io.BytesIO()
                     layer.save(buf, "PNG")
                     return self.send(buf.getvalue(), "image/png", cache=True)
                 if q.get("label") == "1":
-                    layer = R.label_layer(frame, R.month_of(q["name"]), w / R.W, opts)
+                    layer = R.label_layer(frame, label_month(q), w / R.W, opts)
                     if layer:
                         frame.paste(layer, (0, 0), layer)
                 return self.send(jpeg(frame), "image/jpeg", cache=True)

@@ -50,7 +50,10 @@ project matches drawings by file name, so add the images first.
   WebP, BMP). An animated GIF plays as a short loop.
 - Drawings are grouped **by month**, read from names like
   `Character_2026-03_A_01` (`_YYYY-MM`). Others go in an *Undated* group at the
-  end. Drag a drawing to reorder it inside its month.
+  end. Drag a drawing to reorder it inside its month, or onto a drawing of
+  another month to move it there; the *Month* field in the side panel moves it
+  to any month (*Reset* puts it back). A moved drawing plays, and is labelled,
+  with its new month; its file is not renamed.
 - Click a drawing to **frame** it: drag to move, scroll to zoom. Space above and
   below a drawing is filled with the drawing's own background.
 - Each drawing stays on screen for a **number of beats** of the music: − and +

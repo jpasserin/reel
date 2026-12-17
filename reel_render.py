@@ -57,10 +57,25 @@ def month_key(name):
     return m.group(1) if m else "9999-99"
 
 
+def valid_month(key):
+    """'2026-03', or '9999-99' for the Undated group."""
+    key = str(key or "")
+    return key == "9999-99" or bool(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", key))
+
+
+def item_month_key(it):
+    """The month a drawing plays in: the one it was moved to, else the one in its name."""
+    return it["month"] if valid_month(it.get("month")) else month_key(it["name"])
+
+
+def month_name(key):
+    return MONTHS[int(key[5:7]) - 1] if valid_month(key) and key != "9999-99" else ""
+
+
 def ordered(items):
     """Play order: month by month. Inside a month the order of the list is kept,
     which is how the editor's drag-and-drop order is stored."""
-    return sorted(items, key=lambda it: month_key(it["name"]))
+    return sorted(items, key=item_month_key)
 
 
 def stem(filename):
@@ -177,6 +192,11 @@ def normalize(cfg, has=None):
         else:
             it.pop("dur", None)
         it["fade"] = bool(it.get("fade", True))
+        # moved to another month than the one in its name
+        if valid_month(it.get("month")) and it["month"] != month_key(it["name"]):
+            it["month"] = str(it["month"])
+        else:
+            it.pop("month", None)
         for k, d in (("scale", 1.0), ("x", 0.0), ("y", 0.0)):
             it[k] = float(it.get(k, d))
         items.append(it)
@@ -561,7 +581,7 @@ class Slide:
         # zooming out starts zoomed in by what the time on screen allows, and ends on the plain framing
         self.z0 = min(ZOOM_MAX, ZOOM_RATE * (dur + 0.5))
         cw, ch = round(W * SUPER), round(H * SUPER)
-        month = month_of(item["name"]) if settings.get("month_label", True) else ""
+        month = month_name(item_month_key(item)) if settings.get("month_label", True) else ""
         self.frames = []
         for im, d in load_frames(find(item["name"])):
             canvas, top = compose(im, cw, ch, item.get("scale", 1), item.get("x", 0), item.get("y", 0))

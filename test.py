@@ -85,6 +85,14 @@ class Rules(unittest.TestCase):
         self.assertEqual(cfg["items"][1]["beats"], 39)    # the beats stay underneath
         self.assertNotIn("dur", R.normalize({"items": [{"name": "a", "dur": 0}]})["items"][0])
 
+    def test_moved_to_another_month(self):
+        cfg = R.normalize({"items": [{"name": "A_2026-01_A_01"}, {"name": "A_2026-02_A_01", "month": "2025-12"},
+                                     {"name": "A_2026-03_A_01", "month": "2026-03"}, {"name": "x", "month": "nope"}]})
+        self.assertEqual([i.get("month") for i in cfg["items"]], [None, "2025-12", None, None])
+        self.assertEqual([it["name"] for _, it, _ in R.timeline(cfg)],
+                         ["A_2026-02_A_01", "A_2026-01_A_01", "A_2026-03_A_01", "x"])
+        self.assertEqual(R.month_name(R.item_month_key(cfg["items"][1])), R.MONTHS[11])
+
     def test_missing_images_are_left_out(self):
         cfg = R.normalize(self.legacy())
         tl = R.timeline(cfg, lambda n: n.endswith("-02_A_01"))
