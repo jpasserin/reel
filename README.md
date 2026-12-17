@@ -98,8 +98,11 @@ BPM is set (*First beat at* shifts the lines onto the track's first beat).
 - **Drag a drawing** left or right to move the moment it appears. The drawing
   before it takes up the difference and this one gives it back, so the cuts
   after it and the reel's length do not move.
-- **Shift + drag** keeps the drawing's own length: everything after it moves
-  and the reel gets longer or shorter.
+- Tick **Maintain next image duration** to keep the dragged drawing's own
+  length instead: everything after it is pushed along and the reel gets longer
+  or shorter. **Shift** does the opposite of the tick box while you hold it.
+- The **BPM** field in the timeline bar is the same tempo as in Settings: change
+  it and watch the beat lines move against the waveform.
 - Cuts **snap to the beats** when you come close; hold **Alt**, or untick
   *Snap to beats*, to place them freely.
 - Each drawing carries its two switches, top left: **crossfade / hard cut**
