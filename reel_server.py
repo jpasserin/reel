@@ -422,7 +422,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send({"error": "already rendering"}, status=409)
                 _job.update(state="rendering", done=0, total=0, message="", output="", path="")
             _cancel.clear()
-            threading.Thread(target=run_render, args=(_proj, _proj.load()), daemon=True).start()
+            cfg = _proj.load()
+            if q.get("audio") == "0":         # this render only: leave the music out
+                cfg["audio"] = ""
+            threading.Thread(target=run_render, args=(_proj, cfg), daemon=True).start()
             return self.send({"ok": True})
         if u.path == "/api/cancel":
             _cancel.set()

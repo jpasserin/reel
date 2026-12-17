@@ -255,6 +255,11 @@
   <div class="media" id="playStage"></div>
   <div class="foot"><span id="playInfo"></span><button id="playClose">Close</button></div>
 </dialog>
+<dialog id="audioDlg" aria-labelledby="audioDlgTitle">
+  <div class="dlgHead"><h2 id="audioDlgTitle">Render with the music?</h2></div>
+  <p id="audioDlgText" style="margin:0 0 14px;color:var(--muted);max-width:360px"></p>
+  <div class="btns" style="margin:0"><button id="audioYes" class="primary">With audio</button><button id="audioNo">Without audio</button><button id="audioCancel">Cancel</button></div>
+</dialog>
 <dialog id="videoDlg">
   <video class="media" id="video" controls playsinline></video>
   <audio id="music" preload="auto"></audio>
@@ -1011,7 +1016,23 @@ async function poll() {
     $("renderMsg").textContent = j.state === "error" ? "Render failed: " + j.message : j.message;
   }
 }
+// with a track in the project, Render first asks whether the video gets it
+function askAudio() {
+  if (!cfg.audio) return Promise.resolve("0");
+  return new Promise(done => {
+    const d = $("audioDlg");
+    $("audioDlgText").textContent = `This project's track is ${cfg.audio}. Without audio, the video gets a silent track, for adding the music in Instagram.`;
+    const pick = v => { d.onclose = null; d.close(); done(v); };
+    $("audioYes").onclick = () => pick("1");
+    $("audioNo").onclick = () => pick("0");
+    $("audioCancel").onclick = () => pick(null);
+    d.onclose = () => done(null);              // Esc
+    d.showModal();
+  });
+}
 $("renderBtn").addEventListener("click", async () => {
+  const withAudio = await askAudio();
+  if (withAudio === null) return;
   if (!await settle()) {
     $("renderMsg").textContent = "This window is out of date. Reload it, then render.";
     return;
@@ -1019,7 +1040,7 @@ $("renderBtn").addEventListener("click", async () => {
   $("renderBtn").disabled = true;
   $("renderMsg").textContent = "Starting…";
   try {
-    const r = await fetch("/api/render", { method: "POST" });
+    const r = await fetch("/api/render?audio=" + withAudio, { method: "POST" });
     if (!r.ok && r.status !== 409) throw new Error((await r.json()).error || r.status);
   } catch (e) {
     $("renderBtn").disabled = false;
