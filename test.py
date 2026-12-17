@@ -148,6 +148,24 @@ class Projects(unittest.TestCase):
         self.assertAlmostEqual(float(kinds["video"]["duration"]), 3.0, places=1)
         self.assertAlmostEqual(float(kinds["audio"]["duration"]), 3.0, delta=0.1)   # padded past the 1 s beep
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+    def test_audio_fade_out(self):
+        picture(os.path.join(self.proj.images, "a.png"))
+        os.utime(self.proj.images)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=5",
+                        os.path.join(self.proj.audio, "beep.wav")], check=True)
+
+        def last_half_second(fade):
+            cfg = self.proj.load()
+            cfg.update(items=[{"name": "a"}], audio="beep.wav")
+            cfg["settings"].update(target=2, audio_fade=fade)
+            out = R.render(self.proj, R.normalize(cfg))
+            err = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "1.5", "-i", out, "-vn", "-af", "volumedetect",
+                                  "-f", "null", "-"], capture_output=True, text=True).stderr
+            return float(err.split("mean_volume:")[1].split("dB")[0])
+
+        self.assertLess(last_half_second(1.0), last_half_second(0) - 6)     # clearly quieter when faded
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

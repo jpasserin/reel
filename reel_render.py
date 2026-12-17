@@ -82,6 +82,7 @@ CARD_DEFAULTS = {
 }
 SETTINGS_DEFAULTS = {
     "target": 60, "fast_ratio": 0.5, "slow_ratio": 1.5, "fade": 0.4, "month_label": False, "bpm": 0,
+    "audio_fade": 0.6,      # seconds of fade-out at the end of the music; 0 = cut
 }
 
 
@@ -596,11 +597,12 @@ def render(project, cfg=None, progress=None, cancel=None):
     n_frames = round(total * FPS)
     seconds = n_frames / FPS
     music = project.audio_path(cfg)
-    if music:      # one track from its start, cut to the reel's length with a short fade-out
-        sound = ["-i", music, "-filter_complex",
-                 f"[1:a]aresample=44100,apad,atrim=0:{seconds:.3f},"
-                 f"afade=t=out:st={max(seconds - 0.6, 0):.3f}:d=0.6[a]",
-                 "-map", "0:v", "-map", "[a]"]
+    if music:      # one track from its start, cut to the reel's length, faded out if asked
+        out_fade = min(max(float(s.get("audio_fade", 0.6)), 0.0), seconds)
+        chain = f"[1:a]aresample=44100,apad,atrim=0:{seconds:.3f}"
+        if out_fade > 0:
+            chain += f",afade=t=out:st={seconds - out_fade:.3f}:d={out_fade:.3f}"
+        sound = ["-i", music, "-filter_complex", chain + "[a]", "-map", "0:v", "-map", "[a]"]
     else:          # a silent track: Instagram handles files with audio more reliably
         sound = ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
     ff = subprocess.Popen([

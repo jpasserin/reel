@@ -71,12 +71,15 @@ a time on screen, and optionally:
   **blurred** and **darkened** so the text stays readable
 
 When a card has both, *Dragging moves* chooses which one the pointer moves.
+*Copy from the end card* / *Copy from the title card* makes one card look like
+the other (text, avatar, background, time).
 
 ### Music and rhythm
 
 **Settings → Music**: choose one audio file (MP3, M4A, WAV, AAC, OGG, FLAC,
-Opus). It plays from its start, is cut at the end of the reel with a short
-fade-out, and is heard in *Play preview*. There is no audio editing.
+Opus). It plays from its start, stops at the end of the reel with a **fade-out**
+whose length you set (0 = a plain cut), and is heard in *Play preview*. There
+is no other audio editing. *Render video* asks whether to include the track.
 
 Enter the track's **tempo (BPM)** and Reel lists reel lengths at which every
 drawing lasts a round number of beats, so every change of drawing lands on a
