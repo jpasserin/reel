@@ -128,7 +128,7 @@ def jpeg(im, quality=85):
 
 def new_item(name):
     return {"name": name, "id": name, "include": True, "speed": "normal",
-            "scale": 1.0, "x": 0.0, "y": 0.0, "zoom": True, "fade": True}
+            "scale": 1.0, "x": 0.0, "y": 0.0, "zoom": "in", "fade": True}
 
 
 def clamp_item(it):
@@ -249,6 +249,18 @@ class Handler(BaseHTTPRequestHandler):
                 with _job_lock:
                     path = _job["path"]
                 return self.send_file(path or _proj.output(_proj.load()))
+            if u.path == "/api/waveform":
+                path = _proj.audio_path(_proj.load())
+                if not path:
+                    return self.send({"rate": 100, "duration": 0, "peaks": []})
+                key = ("wave", path, os.stat(path).st_mtime_ns)
+                with _cache_lock:
+                    wave = _cache.get(key)
+                if wave is None:
+                    wave = R.waveform(path)
+                    with _cache_lock:
+                        _cache[key] = wave
+                return self.send(wave)
             if u.path == "/audio":
                 return self.send_file(_proj.audio_path(_proj.load()) or "")
             self.send({"error": "not found"}, status=404)

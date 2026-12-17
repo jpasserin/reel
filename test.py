@@ -34,7 +34,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(cfg["title"]["avatar"], "Fruit_08")
         self.assertFalse(cfg["end"]["enabled"])
         self.assertEqual(cfg["items"][1]["id"], "Character_2026-01_A_01")
-        self.assertFalse(cfg["items"][0]["zoom"])          # the old one-for-all zoom switch
+        self.assertEqual(cfg["items"][0]["zoom"], "off")   # the old one-for-all zoom switch
+        self.assertEqual(R.normalize({"items": [{"name": "a", "zoom": True}, {"name": "b", "zoom": "out"}]})["items"][0]["zoom"], "in")
         self.assertTrue(cfg["items"][0]["fade"])
         self.assertNotIn("output", cfg)
         self.assertEqual(R.normalize(cfg), cfg)            # stable
@@ -53,6 +54,16 @@ class Rules(unittest.TestCase):
         sp = R.speed_seconds(cfg)
         self.assertAlmostEqual(sp["fast"], sp["normal"] / 2)
         self.assertAlmostEqual(sp["slow"], sp["normal"] * 1.5)
+
+    def test_times_set_by_hand(self):
+        cfg = R.normalize(self.legacy())
+        cfg["items"][1]["dur"] = 7.25                     # January, first
+        cfg = R.normalize(cfg)
+        tl = R.timeline(cfg)
+        self.assertEqual(tl[1][2], 7.25)
+        self.assertAlmostEqual(R.total_seconds(cfg), 60, places=6)       # the others share what is left
+        self.assertAlmostEqual(tl[3][2] * 3, tl[2][2], places=6)         # fast is still a third of slow
+        self.assertNotIn("dur", R.normalize({"items": [{"name": "a", "dur": 0}]})["items"][0])
 
     def test_missing_images_are_left_out(self):
         cfg = R.normalize(self.legacy())
@@ -105,6 +116,15 @@ class Projects(unittest.TestCase):
         os.utime(self.proj.images)
         self.assertTrue(self.proj.has("a"))
         self.assertTrue(self.proj.find("a").endswith("a.png"))
+        im = R.load_frames(self.proj.find("a"))[0][0]
+        im.paste((255, 255, 255), (180, 230, 220, 270))
+        im.save(self.proj.find("a"))
+        frames = {z: R.Slide({"name": "a", "zoom": z}, 2.0, {"month_label": False}, self.proj.find) for z in ("in", "out", "off")}
+        same = lambda a, b: a.tobytes() == b.tobytes()
+        self.assertTrue(same(frames["off"].render(0), frames["off"].render(2)))
+        self.assertFalse(same(frames["in"].render(0), frames["in"].render(2)))
+        self.assertFalse(same(frames["out"].render(0), frames["out"].render(2)))
+        self.assertFalse(same(frames["in"].render(0), frames["out"].render(0)))      # out starts zoomed in
         with self.assertRaises(FileNotFoundError):
             self.proj.find("b")
 
@@ -173,6 +193,10 @@ class Projects(unittest.TestCase):
             return float(err.split("mean_volume:")[1].split("dB")[0])
 
         self.assertLess(last_half_second(1.0), last_half_second(0) - 6)     # clearly quieter when faded
+        wave = R.waveform(os.path.join(self.proj.audio, "beep.wav"))
+        self.assertAlmostEqual(wave["duration"], 5.0, places=1)
+        self.assertEqual(len(wave["peaks"]), 500)
+        self.assertGreater(min(wave["peaks"]), 0.9)
 
 
 if __name__ == "__main__":

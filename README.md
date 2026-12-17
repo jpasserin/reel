@@ -55,8 +55,9 @@ project matches drawings by file name, so add the images first.
   below a drawing is filled with the drawing's own background.
 - Each drawing is **Fast, Normal or Slow**. You set the reel's total length;
   the three durations follow from it.
-- Per drawing: a **slow zoom-in**, and a **crossfade or hard cut** into it (the
-  round button between two drawings).
+- Per drawing: a **slow zoom** — click the magnifier on the thumbnail to go
+  round *zoom in → zoom out → off* — and a **crossfade or hard cut** into it
+  (the round button between two drawings).
 - **Duplicate** shows a drawing a second time with its own framing.
 - The **×** takes a drawing out of the reel but keeps it in the project;
   *Delete from project* moves its file to `removed\`.
@@ -86,6 +87,28 @@ in Instagram), **with audio** (`<name>_audio.mp4`), or **both** from one render.
 Enter the track's **tempo (BPM)** and Reel lists reel lengths at which every
 drawing lasts a round number of beats, so every change of drawing lands on a
 beat. The title and end cards are snapped to whole beats when you pick one.
+
+### Timeline: times set by hand
+
+Fast / Normal / Slow gives a quick first pass. The **Timeline** button switches
+the grid for a timeline: every drawing as a block as wide as its time on
+screen, over the **waveform** of the music, with a line on every beat when a
+BPM is set (*First beat at* shifts the lines onto the track's first beat).
+
+- **Drag a drawing** left or right to move the moment it appears. The drawing
+  before it takes up the difference and this one gives it back, so the cuts
+  after it and the reel's length do not move.
+- **Shift + drag** keeps the drawing's own length: everything after it moves
+  and the reel gets longer or shorter.
+- Cuts **snap to the beats** when you come close; hold **Alt**, or untick
+  *Snap to beats*, to place them freely.
+- **Space** or *Play* plays from the playhead; click the ruler or the waveform
+  to move it.
+
+A time set by hand shows on the drawing and in *Exact time* in the side panel,
+where you can also type it. The drawing keeps its Fast / Normal / Slow setting
+underneath: *Auto*, a click on a speed button, or *Reset all times* goes back
+to it.
 
 ### Preview and render
 

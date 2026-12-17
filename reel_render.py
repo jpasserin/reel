@@ -75,6 +75,9 @@ def safe_filename(name, default="Reel"):
     return re.sub(r"\s+", " ", name) or default
 
 
+MIN_DUR = 0.1          # shortest time on screen that can be set by hand
+
+
 CARD_DEFAULTS = {
     "enabled": False, "heading": "", "handle": "", "duration": 2.0,
     "avatar": "", "avatar_zoom": 0.8, "avatar_x": 0.5, "avatar_y": 0.5,
@@ -109,7 +112,18 @@ def normalize(cfg):
         it["id"] = ident
         it["include"] = bool(it.get("include", True))
         it["speed"] = it.get("speed") if it.get("speed") in ("fast", "normal", "slow") else "normal"
-        it["zoom"] = bool(it.get("zoom", cfg["settings"].get("zoom", True)))
+        # slow zoom: "in", "out" or "off" (older files: true / false, or one switch for all)
+        z = it.get("zoom", cfg["settings"].get("zoom", True))
+        it["zoom"] = z if z in ("in", "out", "off") else ("in" if z else "off")
+        # a time set by hand in the timeline; without it, the Fast / Normal / Slow time applies
+        try:
+            dur = float(it.get("dur") or 0)
+        except (TypeError, ValueError):
+            dur = 0
+        if dur > 0:
+            it["dur"] = round(max(dur, MIN_DUR), 4)
+        else:
+            it.pop("dur", None)
         it["fade"] = bool(it.get("fade", True))
         for k, d in (("scale", 1.0), ("x", 0.0), ("y", 0.0)):
             it[k] = float(it.get(k, d))
@@ -360,6 +374,18 @@ def label_layer(frame, month, k=1.0, opts=None):
 
 # ---------------------------------------------------------------- title card
 
+def waveform(path, rate=100):
+    """Loudness of an audio file over time, for drawing: {rate, peaks (0..1), duration}."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True).stdout
+    a = np.abs(np.frombuffer(raw[:len(raw) // 2 * 2], dtype=np.int16).astype(np.float32)) / 32768
+    n = 8000 // rate
+    peaks = a[:len(a) // n * n].reshape(-1, n).max(axis=1) if len(a) >= n else np.zeros(0, np.float32)
+    top = float(peaks.max()) if len(peaks) else 0.0
+    return {"rate": rate, "duration": len(a) / 8000,
+            "peaks": [round(float(v), 3) for v in (peaks / top if top > 0 else peaks)]}
+
+
 def _spaced(d, text, font, cx, y, fill, spacing):
     widths = [d.textlength(c, font=font) for c in text]
     x = cx - (sum(widths) + spacing * (len(text) - 1)) / 2
@@ -478,8 +504,10 @@ class Card:
 class Slide:
     def __init__(self, item, dur, settings, find):
         self.dur = dur
-        # each drawing has its own zoom switch; older montages only had one for all
-        self.zoom = item.get("zoom", settings.get("zoom", True))
+        z = item.get("zoom", "in")
+        self.zoom = z if z in ("in", "out", "off") else ("in" if z else "off")
+        # zooming out starts zoomed in by what the time on screen allows, and ends on the plain framing
+        self.z0 = min(ZOOM_MAX, ZOOM_RATE * (dur + 0.5))
         cw, ch = round(W * SUPER), round(H * SUPER)
         month = month_of(item["name"]) if settings.get("month_label", True) else ""
         self.frames = []
@@ -500,14 +528,17 @@ class Slide:
                 if tt < acc:
                     canvas, label = c, l
                     break
-        if not self.zoom:                       # same picture every frame: draw it once
+        if self.zoom == "off":                  # same picture every frame: draw it once
             if self._still is None or self._still[0] is not canvas:
                 still = canvas.resize((W, H), Image.LANCZOS)
                 if label:
                     still.paste(label, (0, 0), label)
                 self._still = (canvas, still)
             return self._still[1]
-        z = 1 + min(ZOOM_RATE * max(t, 0), ZOOM_MAX)
+        if self.zoom == "out":
+            z = 1 + max(self.z0 - ZOOM_RATE * max(t, 0), 0)
+        else:
+            z = 1 + min(ZOOM_RATE * max(t, 0), ZOOM_MAX)
         cw, ch = canvas.size
         bw, bh = cw / z, ch / z
         box = ((cw - bw) / 2, (ch - bh) / 2, (cw + bw) / 2, (ch + bh) / 2)
@@ -537,9 +568,11 @@ def speed_seconds(cfg, has=None):
     s = cfg["settings"]
     weights = {"fast": float(s.get("fast_ratio", 0.5)), "normal": 1.0,
                "slow": float(s.get("slow_ratio", 1.5))}
-    units = sum(weights[i.get("speed", "normal")] for i in _live(cfg, has))
+    live = _live(cfg, has)
+    units = sum(weights[i.get("speed", "normal")] for i in live if not i.get("dur"))
+    fixed = sum(float(i["dur"]) for i in live if i.get("dur"))        # times set by hand
     lead = _card_seconds(cfg, "title") + _card_seconds(cfg, "end")
-    normal = max((float(s.get("target", 60)) - lead - TAIL) / units, MIN_NORMAL) if units else 0.0
+    normal = max((float(s.get("target", 60)) - lead - TAIL - fixed) / units, MIN_NORMAL) if units else 0.0
     return {k: w * normal for k, w in weights.items()}
 
 
@@ -550,7 +583,7 @@ def timeline(cfg, has=None):
     if cfg["title"].get("enabled"):
         out.append(("title", cfg["title"], _card_seconds(cfg, "title")))
     for it in ordered(_live(cfg, has)):
-        out.append(("item", it, speeds[it.get("speed", "normal")]))
+        out.append(("item", it, float(it["dur"]) if it.get("dur") else speeds[it.get("speed", "normal")]))
     if cfg["end"].get("enabled"):
         out.append(("end", cfg["end"], _card_seconds(cfg, "end")))
     return out

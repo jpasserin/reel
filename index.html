@@ -55,8 +55,35 @@
         display: grid; place-items: center; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .tx.cut { background: var(--raised); border-color: var(--line); color: var(--muted); }
   .tx:hover { border-color: var(--text); }
-  .card .zoomIcon { position: absolute; right: 6px; bottom: 34px; width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center;
+  .card .zoomIcon { position: absolute; right: 6px; bottom: 34px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; display: grid; place-items: center;
                     background: var(--accent); color: var(--on-accent); }
+  .card .zoomIcon.off { background: rgba(20,19,17,.78); color: var(--muted); }
+  .card .zoomIcon:hover { outline: 1px solid var(--text); }
+  .card.custom .speed button[aria-pressed="true"] { background: transparent; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  #modeBtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+  /* timeline: pictures at their real length over the music's waveform */
+  #tlWrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 18px 14px; gap: 10px; overflow: hidden; }
+  #tlBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  #tlBar label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  #tlBar input[type=range] { width: 140px; accent-color: var(--accent); }
+  #tlBar input[type=number] { width: 72px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  #tlBar input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+  #tlTime { font-variant-numeric: tabular-nums; min-width: 96px; }
+  #tlScroll { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  #tlInner { position: relative; }
+  #tlRuler, #tlWave { display: block; cursor: text; }
+  #tlBlocks { position: relative; height: 178px; }
+  .tlb { position: absolute; top: 0; bottom: 0; overflow: hidden; background: var(--raised) center top / cover no-repeat; border-left: 2px solid var(--bg);
+         cursor: ew-resize; user-select: none; touch-action: none; }
+  .tlb:first-child { cursor: pointer; }
+  .tlb.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+  .tlb.moving { box-shadow: inset 3px 0 0 0 var(--accent); }
+  .tlb span { position: absolute; left: 4px; bottom: 4px; background: rgba(20,19,17,.78); border-radius: 4px; padding: 0 5px; font-size: 11px;
+              font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tlb.custom span { color: var(--accent); }
+  #tlHead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger); pointer-events: none; }
+  #tlNote { color: var(--muted); font-size: 12px; }
   .card.selected { border-color: var(--accent); }
   .card.dragging { opacity: .35; }
   .card.dropBefore { box-shadow: -4px 0 0 0 var(--accent); }
@@ -141,6 +168,7 @@
     <button id="folderBtn" hidden>Open folder</button>
     <button id="cancelBtn" hidden>Cancel</button>
   </div>
+  <button id="modeBtn" aria-pressed="false" title="Pictures at their real length over the music, to set where each one starts">Timeline</button>
   <button id="settingsBtn" title="Project, export folder, music, timings and the month label">Settings</button>
   <button id="addBtn" title="Add drawings to this project (you can also drop files on the page)">Add images</button>
   <input type="file" id="addFiles" accept="image/*" multiple hidden>
@@ -152,6 +180,23 @@
 
 <main>
   <div id="gridWrap"></div>
+  <div id="tlWrap" hidden>
+    <div id="tlBar">
+      <button id="tlPlay">Play</button>
+      <span id="tlTime"></span>
+      <label>Zoom <input type="range" id="tlZoom" min="0" max="1" step="0.01" value="0.35"></label>
+      <label><input type="checkbox" id="tlSnap" checked> Snap to beats</label>
+      <label>First beat at <input type="number" id="tlOffset" min="0" max="60" step="0.01"> s</label>
+      <button id="tlReset" title="Forget every time set by hand: back to the Fast / Normal / Slow times">Reset all times</button>
+    </div>
+    <div id="tlScroll"><div id="tlInner">
+      <canvas id="tlRuler" height="24"></canvas>
+      <div id="tlBlocks"></div>
+      <canvas id="tlWave" height="120"></canvas>
+      <div id="tlHead"></div>
+    </div></div>
+    <div id="tlNote">Drag a picture left or right to move where it starts: the one before it gets longer or shorter, and so does it. Hold <kbd>Shift</kbd> to push everything after it along instead. Hold <kbd>Alt</kbd> to ignore the beats. Click the ruler or the waveform to place the playhead; <kbd>Space</kbd> plays from there.</div>
+  </div>
   <aside>
     <section id="itemPanel">
       <h3>Selected drawing</h3>
@@ -170,7 +215,13 @@
             <button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button>
           </div>
         </div>
-        <div class="check"><input type="checkbox" id="selZoom"><label for="selZoom">Slow zoom-in on this drawing</label></div>
+        <div class="row"><label for="selDur">Exact time</label><input type="number" id="selDur" min="0.1" max="120" step="0.01"><span class="unit">s</span>
+          <button id="selDurAuto" title="Forget the time set by hand: back to the Fast / Normal / Slow time">Auto</button></div>
+        <div class="row"><label>Slow zoom</label>
+          <div class="seg" id="selZoom">
+            <button data-z="in">In</button><button data-z="out">Out</button><button data-z="off">Off</button>
+          </div>
+        </div>
         <div class="check"><input type="checkbox" id="selFade"><label for="selFade">Crossfade into this drawing</label></div>
         <div class="btns"><button id="dupBtn" title="Show this drawing a second time, with its own framing">Duplicate</button><button id="removeBtn"></button></div>
         <div class="btns"><button id="deleteBtn" title="Take this image out of the project. The file is moved to the project's removed folder." hidden>Delete from project</button></div>
@@ -230,7 +281,7 @@
       <div class="row"><label for="sFastR">Fast</label><input type="number" id="sFastR" min="0.1" max="1" step="0.05"><span class="unit">× Normal</span></div>
       <div class="row"><label for="sSlowR">Slow</label><input type="number" id="sSlowR" min="1" max="5" step="0.1"><span class="unit">× Normal</span></div>
       <div class="row"><label for="sFade">Crossfade</label><input type="number" id="sFade" min="0" max="1.5" step="0.05"><span class="unit">s (0 = hard cuts)</span></div>
-      <div class="row"><label>Slow zoom-in</label><div class="btns" style="flex:1;margin:0"><button id="zoomAll">On for all</button><button id="zoomNone">Off for all</button></div></div>
+      <div class="row"><label>Slow zoom</label><div class="btns" style="flex:1;margin:0"><button id="zoomAll">In for all</button><button id="zoomOutAll">Out for all</button><button id="zoomNone">Off for all</button></div></div>
       <div class="row"><label>Crossfades</label><div class="btns" style="flex:1;margin:0"><button id="fadeAll">On for all</button><button id="fadeNone">Off for all</button></div></div>
     </section>
 
@@ -278,14 +329,19 @@ let cfg, meta, maxScale, tail, minNormal, ver, outPath = "", outAudio = "", last
 const M = n => meta[n] || { ar: 1.25, month: "", mkey: "9999-99", group: "", missing: true };
 const live = () => cfg.items.filter(i => i.include && !M(i.name).missing);
 const cardSecs = c => c.enabled ? +c.duration || 0 : 0;
+// a drawing's time on screen is its Fast / Normal / Slow time, unless one was set by hand (it.dur)
+const MIN_DUR = 0.1;
+const custom = i => i.dur > 0;
+const freeUnits = w => live().filter(i => !custom(i)).reduce((a, i) => a + w[i.speed], 0);
+const fixedSecs = () => live().reduce((a, i) => a + (custom(i) ? +i.dur : 0), 0);
 
 // ---------- helpers
 // seconds for fast / normal / slow, worked out from the target reel length
 function speeds() {
   const s = cfg.settings, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
-  const units = live().reduce((a, i) => a + w[i.speed], 0);
+  const units = freeUnits(w);
   const lead = cardSecs(cfg.title) + cardSecs(cfg.end);
-  const normal = units ? Math.max((s.target - lead - tail) / units, minNormal) : 0;
+  const normal = units ? Math.max((s.target - lead - tail - fixedSecs()) / units, minNormal) : 0;
   return { fast: w.fast * normal, normal, slow: w.slow * normal };
 }
 // reel lengths at which every drawing lasts a round number of beats
@@ -295,12 +351,12 @@ function beatOptions() {
   const s = cfg.settings, bpm = +s.bpm;
   if (!(bpm >= 30 && bpm <= 300)) return null;
   const b = 60 / bpm, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
-  const units = live().reduce((a, i) => a + w[i.speed], 0);
+  const units = freeUnits(w);
   if (!units) return { b, w, list: [] };
   const beatsOf = c => c.enabled ? Math.max(1, Math.round((+c.duration || 0) / b)) : 0;
   const leadBeats = beatsOf(cfg.title), endBeats = beatsOf(cfg.end);
   const lead = +(leadBeats * b).toFixed(4), end = +(endBeats * b).toFixed(4);
-  const list = BEAT_STEPS.map(m => ({ m, lead, leadBeats, end, endBeats, target: lead + end + units * m * b + tail }))
+  const list = BEAT_STEPS.map(m => ({ m, lead, leadBeats, end, endBeats, target: lead + end + fixedSecs() + units * m * b + tail }))
     .filter(o => o.target <= 600);
   return { b, w, list };
 }
@@ -343,7 +399,7 @@ function updateBeat() {
   }
 }
 let SP = null;
-const secs = it => SP[it.speed];
+const secs = it => custom(it) ? +it.dur : SP[it.speed];
 const monthName = k => k === "9999-99" ? "Undated" : new Date(k + "-15").toLocaleString("en", { month: "long", year: "numeric" });
 function parseTime(v) {
   const m = String(v).trim().match(/^(\d+):(\d{1,2})$/);
@@ -504,6 +560,9 @@ function titleCard(id) {
   return el;
 }
 const ICON_ZOOM = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14M5 7h4M7 5v4"/></svg>';
+const ICON_ZOOM_OUT = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14M5 7h4"/></svg>';
+const ICON_ZOOM_OFF = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14M3 12L12 2.5"/></svg>';
+const ZOOM_ICON = () => ({ in: ICON_ZOOM, out: ICON_ZOOM_OUT, off: ICON_ZOOM_OFF });
 const ICON_FADE = '<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="5.8" cy="8" r="4.3" fill="currentColor" opacity=".6"/><circle cx="10.2" cy="8" r="4.3" fill="currentColor" opacity=".6"/></svg>';
 const ICON_CUT = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 2.5v11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 // the round button in the gap before a drawing: crossfade into it, or hard cut
@@ -514,12 +573,15 @@ function transitionButton(it) {
   return b;
 }
 function toggleFade(it) { it.fade = !it.fade; refreshCard(it.id); refreshPanel(); save(); }
-function toggleZoom(it) { it.zoom = !it.zoom; refreshCard(it.id); refreshPanel(); save(); }
+const ZOOMS = ["in", "out", "off"];
+const ZOOM_TEXT = { in: "Slow zoom-in", out: "Slow zoom-out", off: "No zoom" };
+function setZoom(it, z) { it.zoom = z; refreshCard(it.id); refreshPanel(); save(); }
+const toggleZoom = it => setZoom(it, ZOOMS[(ZOOMS.indexOf(it.zoom) + 1) % 3]);     // in -> out -> off -> in
 function card(it) {
   const el = document.createElement("div");
   el.className = "card"; el.dataset.name = it.id; el.tabIndex = 0;
   el.draggable = true;
-  el.innerHTML = `<img alt="" loading="lazy" draggable="false"><span class="secs"></span><span class="removedTag">Removed</span><span class="tag"></span><span class="zoomIcon" title="Slow zoom-in is on">${ICON_ZOOM}</span>
+  el.innerHTML = `<img alt="" loading="lazy" draggable="false"><span class="secs"></span><span class="removedTag">Removed</span><span class="tag"></span><button class="zoomIcon"></button>
     <button class="x" title="Remove from the reel" aria-label="Remove or restore"></button>
     <div class="speed"><button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button></div>`;
   el.querySelector("img").alt = it.name;
@@ -552,6 +614,7 @@ function card(it) {
   el.addEventListener("click", () => select(it.id));
   el.addEventListener("keydown", e => { if (e.key === "Enter") select(it.id); });
   el.querySelector(".x").addEventListener("click", e => { e.stopPropagation(); toggleRemove(it); });
+  el.querySelector(".zoomIcon").addEventListener("click", e => { e.stopPropagation(); toggleZoom(it); });
   el.querySelectorAll(".speed button").forEach(b =>
     b.addEventListener("click", e => { e.stopPropagation(); setSpeed(it, b.dataset.s); }));
   return el;
@@ -582,10 +645,17 @@ function refreshCard(name, image) {
   const it = byId[name];
   el.classList.toggle("removed", !it.include);
   el.querySelector(".secs").textContent = secs(it).toFixed(2) + " s";
+  el.querySelector(".secs").title = custom(it) ? "Set by hand" : "";
+  el.classList.toggle("custom", custom(it));
   const x = el.querySelector(".x");
   x.textContent = it.include ? "×" : "+";
   x.title = it.copy ? "Delete this copy" : it.include ? "Remove from the reel" : "Put back in the reel";
-  el.querySelector(".zoomIcon").hidden = !it.zoom || !it.include;
+  const zi = el.querySelector(".zoomIcon");
+  zi.hidden = !it.include;
+  zi.classList.toggle("off", it.zoom === "off");
+  zi.innerHTML = ZOOM_ICON()[it.zoom];
+  zi.title = `${ZOOM_TEXT[it.zoom]} (click for ${ZOOM_TEXT[ZOOMS[(ZOOMS.indexOf(it.zoom) + 1) % 3]].toLowerCase()})`;
+  zi.setAttribute("aria-label", zi.title);
   const tx = el.parentNode.querySelector(".tx");
   tx.hidden = !it.include;
   tx.classList.toggle("cut", !it.fade);
@@ -600,10 +670,11 @@ function refreshAll(images) {
   refreshCard(TITLE, images); refreshCard(END, images);
   cfg.items.forEach(i => refreshCard(i.id, images));
   updateStats(); refreshCounts(); refreshPanel();
+  if (mode === "timeline") buildTimeline();
 }
 
 // ---------- edits
-function setSpeed(it, s) { it.speed = s; refreshAll(false); save(); }
+function setSpeed(it, s) { it.speed = s; delete it.dur; refreshAll(false); save(); }      // back to the first-pass time
 function toggleRemove(it) {
   if (it.copy) return deleteCopy(it);
   it.include = !it.include; refreshAll(false); save();
@@ -639,6 +710,7 @@ function select(name) {
   refreshCard(name);
   refreshPanel();
   refreshBig();
+  markTimeline();
 }
 function refreshPanel() {
   const isTitle = isCard(selected);
@@ -664,7 +736,9 @@ function refreshPanel() {
   $("zoom").max = maxScale;
   $("zoom").value = it.scale;
   document.querySelectorAll("#selSpeed button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === it.speed));
-  $("selZoom").checked = it.zoom;
+  document.querySelectorAll("#selZoom button").forEach(b => b.setAttribute("aria-pressed", b.dataset.z === it.zoom));
+  if (document.activeElement !== $("selDur")) $("selDur").value = +secs(it).toFixed(2);
+  $("selDurAuto").disabled = !custom(it);
   $("selFade").checked = it.fade;
   $("removeBtn").textContent = it.copy ? "Delete this copy" : it.include ? "Remove from the reel" : "Put back in the reel";
 }
@@ -898,17 +972,29 @@ function bindSettings() {
     showLabel(); refreshBig(); save();
   });
   const setAll = (key, v) => { cfg.items.forEach(i => i[key] = v); refreshAll(false); save(); };
-  $("zoomAll").addEventListener("click", () => setAll("zoom", true));
-  $("zoomNone").addEventListener("click", () => setAll("zoom", false));
+  $("zoomAll").addEventListener("click", () => setAll("zoom", "in"));
+  $("zoomOutAll").addEventListener("click", () => setAll("zoom", "out"));
+  $("zoomNone").addEventListener("click", () => setAll("zoom", "off"));
   $("fadeAll").addEventListener("click", () => setAll("fade", true));
   $("fadeNone").addEventListener("click", () => setAll("fade", false));
-  $("selZoom").addEventListener("change", () => toggleZoom(byId[selected]));
+  document.querySelectorAll("#selZoom button").forEach(b => b.addEventListener("click", () => setZoom(byId[selected], b.dataset.z)));
+  // a time typed by hand: the reel gets longer or shorter by the difference
+  $("selDur").addEventListener("change", e => {
+    const it = byId[selected], v = +e.target.value;
+    if (!it || !(v >= MIN_DUR)) { refreshPanel(); return; }
+    cfg.settings.target += v - secs(it);
+    it.dur = v;
+    $("sTarget").value = fmt(cfg.settings.target);
+    refreshAll(false); save();
+  });
+  $("selDurAuto").addEventListener("click", () => { const it = byId[selected]; if (it) { delete it.dur; refreshAll(false); save(); } });
   $("selFade").addEventListener("change", () => toggleFade(byId[selected]));
 }
 
 // keyboard
 document.addEventListener("keydown", e => {
   if (e.target.matches("input, select, textarea") || document.querySelector("dialog[open]:not(#settingsDlg)")) return;
+  if (e.key === " " && mode === "timeline") { tlToggle(); e.preventDefault(); return; }
   const names = [TITLE, ...playOrder().map(i => i.id), END];
   const i = names.indexOf(selected);
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -980,7 +1066,9 @@ function playPreview() {
     for (const [k, el] of layers) {
       if (k < i - 1 || (k === i - 1 && local >= fd)) { el.remove(); layers.delete(k); continue; }
       el.style.opacity = k === i ? (local < fd ? local / fd : 1) : k < i ? 1 : 0;
-      const z = seq[k].zoom ? 1 + Math.min(ZOOM_RATE * Math.max(t - starts[k], 0), ZOOM_MAX) : 1;
+      const tt = Math.max(t - starts[k], 0), zm = seq[k].zoom;
+      const z = zm === "in" ? 1 + Math.min(ZOOM_RATE * tt, ZOOM_MAX)
+        : zm === "out" ? 1 + Math.max(Math.min(ZOOM_MAX, ZOOM_RATE * (seq[k].d + 0.5)) - ZOOM_RATE * tt, 0) : 1;
       el.firstChild.style.transform = `scale(${z})`;
     }
     const af = +cfg.settings.audio_fade || 0;
@@ -1172,6 +1260,222 @@ $("pNew").addEventListener("click", async () => {
   catch (err) { alert(err.message); }
 });
 
+// ---------- timeline: every picture at its real length, over the music's waveform.
+// Dragging a picture moves where it starts.
+let mode = "grid", wave = null, tlSeq = [], tlPps = 60, tlT = 0, tlRaf = null, tlPlaying = false;
+// the reel in play order; each entry can read and set its own time on screen
+function sequence() {
+  const out = [];
+  const cardEntry = (id, c) => ({ id, d: +c.duration, set: v => { c.duration = +v.toFixed(4); }, custom: false });
+  if (cfg.title.enabled) out.push(cardEntry(TITLE, cfg.title));
+  for (const it of playOrder()) if (it.include && !M(it.name).missing)
+    out.push({ id: it.id, it, d: secs(it), set: v => { it.dur = +v.toFixed(4); }, custom: custom(it) });
+  if (cfg.end.enabled) out.push(cardEntry(END, cfg.end));
+  let t = 0;
+  for (const e of out) { e.start = t; t += e.d; }
+  return out;
+}
+const tlTotal = () => tlSeq.reduce((a, e) => a + e.d, 0) + (tlSeq.length ? tail : 0);
+const beat = () => { const bpm = +cfg.settings.bpm; return bpm >= 30 && bpm <= 300 ? 60 / bpm : 0; };
+const beatOffset = () => +cfg.settings.beat_offset || 0;
+function setMode(m) {
+  mode = m;
+  tlStop();
+  $("gridWrap").hidden = m !== "grid";
+  $("tlWrap").hidden = m !== "timeline";
+  $("modeBtn").setAttribute("aria-pressed", m === "timeline");
+  $("modeBtn").textContent = m === "timeline" ? "Grid" : "Timeline";
+  if (m === "timeline") {
+    $("tlOffset").value = beatOffset();
+    buildTimeline();
+    if (cfg.audio && !wave) fetch("/api/waveform").then(r => r.json()).then(j => { wave = j; drawTimeline(); }).catch(() => {});
+  }
+}
+function buildTimeline() {
+  tlSeq = sequence();
+  const box = $("tlBlocks");
+  box.innerHTML = "";
+  tlSeq.forEach((e, k) => {
+    const el = document.createElement("div");
+    el.className = "tlb";
+    el.dataset.id = e.id;
+    el.title = isCard(e.id) ? (e.id === TITLE ? "Title card" : "End card") : e.it.name;
+    el.style.backgroundImage = `url("${isCard(e.id) ? cardUrl(e.id, 200) : previewUrl(e.it, 200, false)}")`;
+    el.append(document.createElement("span"));
+    el.addEventListener("pointerdown", ev => tlDown(ev, k, el));
+    box.append(el);
+  });
+  layoutTimeline();
+}
+// positions only (used while dragging, so the blocks are not rebuilt under the pointer)
+function layoutTimeline() {
+  const fresh = sequence();
+  if (fresh.length !== tlSeq.length || fresh.some((e, k) => e.id !== tlSeq[k].id)) return buildTimeline();
+  tlSeq = fresh;
+  const total = tlTotal(), wrapW = $("tlScroll").clientWidth - 2;
+  // zoom slider: from the whole reel in view to 240 px a second; a canvas cannot be wider than about 16000 px
+  const fit = total ? wrapW / total : 60, most = Math.max(fit, Math.min(240, 16000 / Math.max(total, 1)));
+  tlPps = fit * Math.pow(most / fit, +$("tlZoom").value);
+  const w = Math.max(wrapW, Math.ceil(total * tlPps));
+  $("tlInner").style.width = w + "px";
+  const blocks = $("tlBlocks").children;
+  tlSeq.forEach((e, k) => {
+    const el = blocks[k];
+    el.style.left = e.start * tlPps + "px";
+    el.style.width = Math.max(e.d * tlPps, 2) + "px";
+    el.classList.toggle("custom", e.custom);
+    el.classList.toggle("selected", e.id === selected);
+    el.firstChild.textContent = e.d.toFixed(2) + " s";
+  });
+  drawTimeline(w);
+  placeHead();
+  if (!tlPlaying) showTime();
+}
+function markTimeline() {
+  if (mode !== "timeline") return;
+  for (const el of $("tlBlocks").children) el.classList.toggle("selected", el.dataset.id === selected);
+}
+function drawTimeline(w) {
+  if (mode !== "timeline") return;
+  w = w || parseFloat($("tlInner").style.width) || 0;
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  const b = beat(), off = beatOffset(), total = tlTotal();
+  const lines = (c, h, from, to) => {            // beats, then the cuts
+    if (b && b * tlPps >= 4) {
+      c.fillStyle = col("--accent"); c.globalAlpha = 0.45;
+      for (let t = off; t <= total + 1e-6; t += b) c.fillRect(Math.round(t * tlPps), from, 1, to - from);
+      c.globalAlpha = 1;
+    }
+  };
+  const ruler = $("tlRuler"), rc = ruler.getContext("2d");
+  ruler.width = w;
+  rc.fillStyle = col("--muted"); rc.font = "11px Segoe UI, system-ui, sans-serif"; rc.textBaseline = "top";
+  const step = [1, 2, 5, 10, 30, 60].find(v => v * tlPps >= 56) || 60;
+  for (let t = 0; t <= total; t += 1) {
+    const x = Math.round(t * tlPps), big = t % step === 0;
+    rc.fillRect(x, big ? 12 : 18, 1, big ? 12 : 6);
+    if (big) rc.fillText(fmt(t), x + 4, 2);
+  }
+  lines(rc, 24, 0, 8);
+  const cv = $("tlWave"), c = cv.getContext("2d"), h = cv.height, mid = h / 2;
+  cv.width = w;
+  if (wave && wave.peaks.length) {
+    c.fillStyle = col("--muted");
+    const per = wave.rate / tlPps;                 // waveform samples in one pixel
+    for (let x = 0; x < Math.ceil(total * tlPps); x++) {
+      const a = Math.floor(x * per), z = Math.max(a + 1, Math.floor((x + 1) * per));
+      let m = 0;
+      for (let i = a; i < z && i < wave.peaks.length; i++) if (wave.peaks[i] > m) m = wave.peaks[i];
+      const bar = Math.max(1, m * (h - 8));
+      c.fillRect(x, mid - bar / 2, 1, bar);
+    }
+  } else {
+    c.fillStyle = col("--muted"); c.font = "12px Segoe UI, system-ui, sans-serif"; c.textBaseline = "middle";
+    c.fillText(cfg.audio ? "Reading the music…" : "No music in this project: add a track in Settings to see it here.", 12, mid);
+  }
+  lines(c, h, 0, h);
+  c.fillStyle = col("--text"); c.globalAlpha = 0.8;
+  for (const e of tlSeq.slice(1)) c.fillRect(Math.round(e.start * tlPps), 0, 1, h);     // where each picture starts
+  c.globalAlpha = 1;
+}
+// dragging a picture: its start moves. The picture before it takes up the difference;
+// the picture itself gives it back (or, with Shift, everything after it moves along).
+function tlDown(ev, k, el) {
+  if (ev.button) return;
+  const e = tlSeq[k], prev = tlSeq[k - 1];
+  const x0 = ev.clientX, start0 = e.start, d0 = e.d, p0 = prev ? prev.d : 0, target0 = cfg.settings.target;
+  let moved = false;
+  el.setPointerCapture(ev.pointerId);
+  const move = m => {
+    if (!prev) return;
+    if (!moved && Math.abs(m.clientX - x0) < 4) return;
+    moved = true;
+    tlStop();
+    el.classList.add("moving");
+    let t = start0 + (m.clientX - x0) / tlPps;
+    const b = beat();
+    if (b && $("tlSnap").checked && !m.altKey) {
+      const near = beatOffset() + Math.round((t - beatOffset()) / b) * b;
+      if (Math.abs(near - t) * tlPps < 9) t = near;
+    }
+    let delta = Math.max(t - start0, MIN_DUR - p0);              // the one before keeps a minimum
+    if (!m.shiftKey) delta = Math.min(delta, d0 - MIN_DUR);      // and so does this one
+    // start again from how things were when the drag began, then apply
+    tlSeq[k - 1].set(p0 + delta);
+    if (m.shiftKey) {                    // this one keeps its length; the reel grows or shrinks
+      cfg.settings.target = target0 + delta;
+      if (e.wasFree) delete e.it.dur; else e.set(d0);
+    } else {
+      cfg.settings.target = target0;
+      e.set(d0 - delta);
+    }
+    updateStats();
+    layoutTimeline();
+    $("tlTime").textContent = `Starts at ${(start0 + delta).toFixed(2)} s`;
+    save();
+  };
+  e.wasFree = !!e.it && !e.custom;
+  const up = () => {
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", up);
+    el.classList.remove("moving");
+    if (moved) { $("sTarget").value = fmt(cfg.settings.target); refreshAll(false); }
+    select(e.id);
+    showTime();
+  };
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+}
+// playhead and playback
+function placeHead() { $("tlHead").style.left = tlT * tlPps + "px"; }
+function showTime() { $("tlTime").textContent = `${tlT.toFixed(2)} s of ${tlTotal().toFixed(2)} s`; }
+function tlSeek(ev) {
+  const r = $("tlInner").getBoundingClientRect();
+  tlT = Math.min(Math.max((ev.clientX - r.left) / tlPps, 0), tlTotal());
+  if (tlPlaying) { tlStop(); tlStart(); } else { placeHead(); showTime(); }
+}
+function tlStart() {
+  if (tlT >= tlTotal() - 0.05) tlT = 0;
+  const m = $("music"), t0 = performance.now() - tlT * 1000;
+  if (cfg.audio) { m.volume = 1; m.currentTime = tlT; m.play().catch(() => {}); }
+  tlPlaying = true;
+  $("tlPlay").textContent = "Pause";
+  let shown = null;
+  const frame = now => {
+    tlT = cfg.audio && !m.paused ? m.currentTime : (now - t0) / 1000;
+    if (tlT >= tlTotal()) { tlT = tlTotal(); tlStop(); return; }
+    const cur = tlSeq.filter(e => e.start <= tlT).pop();
+    if (cur && cur.id !== shown) { shown = cur.id; select(cur.id); }       // the big preview follows
+    placeHead(); showTime();
+    const sc = $("tlScroll"), x = tlT * tlPps;
+    if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, x - 80);
+    tlRaf = requestAnimationFrame(frame);
+  };
+  tlRaf = requestAnimationFrame(frame);
+}
+function tlStop() {
+  cancelAnimationFrame(tlRaf);
+  if (tlPlaying) $("music").pause();
+  tlPlaying = false;
+  $("tlPlay").textContent = "Play";
+  placeHead(); if (mode === "timeline") showTime();
+}
+const tlToggle = () => tlPlaying ? tlStop() : tlStart();
+$("modeBtn").addEventListener("click", () => setMode(mode === "grid" ? "timeline" : "grid"));
+$("tlPlay").addEventListener("click", tlToggle);
+$("tlRuler").addEventListener("pointerdown", tlSeek);
+$("tlWave").addEventListener("pointerdown", tlSeek);
+$("tlZoom").addEventListener("input", () => { layoutTimeline(); $("tlScroll").scrollLeft = Math.max(0, tlT * tlPps - $("tlScroll").clientWidth / 2); });
+$("tlOffset").addEventListener("input", e => { const v = +e.target.value; if (v >= 0) { cfg.settings.beat_offset = v; drawTimeline(); save(); } });
+$("tlReset").addEventListener("click", () => {
+  if (!cfg.items.some(custom) || !confirm("Forget every time set by hand?\n\nEach drawing goes back to its Fast / Normal / Slow time.")) return;
+  cfg.items.forEach(i => delete i.dur);
+  refreshAll(false); save();
+});
+window.addEventListener("resize", () => { if (mode === "timeline") layoutTimeline(); });
+
 // ---------- start
 (async () => {
   const st = await (await fetch("/api/state")).json();
@@ -1181,7 +1485,7 @@ $("pNew").addEventListener("click", async () => {
   if (cfg.audio) $("music").src = "/audio?v=" + ver;
   cfg.items.forEach(i => byId[i.id] = i);
   // each drawing has its own zoom-in and crossfade switch; older montages had one zoom setting for all
-  cfg.items.forEach(i => { if (i.zoom === undefined) i.zoom = cfg.settings.zoom !== false; if (i.fade === undefined) i.fade = true; });
+  cfg.items.forEach(i => { if (!ZOOMS.includes(i.zoom)) i.zoom = i.zoom === false ? "off" : "in"; if (i.fade === undefined) i.fade = true; });
   cfg.items = playOrder();
   SP = speeds();
   bindTitle(); bindSettings(); showProject(); buildGrid(); refreshAll(true);
