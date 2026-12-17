@@ -181,9 +181,10 @@ class Project:
         p = os.path.join(self.audio, cfg.get("audio") or "")
         return p if cfg.get("audio") and os.path.isfile(p) else None
 
-    def output(self, cfg):
+    def output(self, cfg, audio=False):
+        """Where the video goes; the version with the music is suffixed _audio."""
         folder = cfg.get("export_path") or self.dir
-        return os.path.join(folder, safe_filename(cfg.get("name")) + ".mp4")
+        return os.path.join(folder, safe_filename(cfg.get("name")) + ("_audio" if audio else "") + ".mp4")
 
 
 def load_frames(path, max_width=None):
@@ -570,13 +571,36 @@ def total_seconds(cfg, has=None):
     return sum(d for _, _, d in tl) + (TAIL if tl else 0)
 
 
-def render(project, cfg=None, progress=None, cancel=None):
-    """Render the reel. progress(done_frames, total_frames); cancel is a threading.Event."""
+def _place(tmp, out):
+    """Move a finished file to its name; if that one is open in a player, use another."""
+    for attempt in range(10):
+        try:
+            os.replace(tmp, out)
+            return out
+        except PermissionError:
+            time.sleep(0.5)
+    base, ext = os.path.splitext(out)
+    alt = f"{base}_{time.strftime('%H%M%S')}{ext}"
+    os.replace(tmp, alt)
+    return alt
+
+
+def render(project, cfg=None, progress=None, cancel=None, audio="auto"):
+    """Render the reel and return the list of files written.
+    audio: 'without' -> <name>.mp4 with a silent track; 'with' -> <name>_audio.mp4 with
+    the project's music; 'both' -> the two; 'auto' -> 'with' when the project has music.
+    The pictures are drawn once: the music version reuses the encoded video.
+    progress(done_frames, total_frames); cancel is a threading.Event."""
     cfg = normalize(cfg) if cfg else project.load()
     s = cfg["settings"]
     tl = timeline(cfg, project.has)
     if not tl:
         raise ValueError("Nothing to render: add drawings, or switch on a title card.")
+    music = project.audio_path(cfg)
+    if audio == "auto":
+        audio = "with" if music else "without"
+    if not music:
+        audio = "without"
     out = project.output(cfg)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = out + ".part.mp4"
@@ -596,15 +620,8 @@ def render(project, cfg=None, progress=None, cancel=None):
 
     n_frames = round(total * FPS)
     seconds = n_frames / FPS
-    music = project.audio_path(cfg)
-    if music:      # one track from its start, cut to the reel's length, faded out if asked
-        out_fade = min(max(float(s.get("audio_fade", 0.6)), 0.0), seconds)
-        chain = f"[1:a]aresample=44100,apad,atrim=0:{seconds:.3f}"
-        if out_fade > 0:
-            chain += f",afade=t=out:st={seconds - out_fade:.3f}:d={out_fade:.3f}"
-        sound = ["-i", music, "-filter_complex", chain + "[a]", "-map", "0:v", "-map", "[a]"]
-    else:          # a silent track: Instagram handles files with audio more reliably
-        sound = ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+    # a silent track: Instagram handles files with audio more reliably
+    sound = ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
     ff = subprocess.Popen([
         "ffmpeg", "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
@@ -615,7 +632,7 @@ def render(project, cfg=None, progress=None, cancel=None):
         "-g", "15", "-keyint_min", "15", "-sc_threshold", "0", "-bf", "0",
         "-tune", "fastdecode", "-level", "4.0", "-maxrate", "12M", "-bufsize", "12M",
         "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
-        "-color_trc", "bt709", "-c:a", "aac", "-b:a", "192k" if music else "128k",
+        "-color_trc", "bt709", "-c:a", "aac", "-b:a", "128k",
         "-movflags", "+faststart", tmp,
     ], stdin=subprocess.PIPE)
 
@@ -654,16 +671,31 @@ def render(project, cfg=None, progress=None, cancel=None):
     ff.stdin.close()
     if ff.wait():
         raise RuntimeError("ffmpeg failed")
-    for attempt in range(10):               # the old video may be open in a player
-        try:
-            os.replace(tmp, out)
-            return out
-        except PermissionError:
-            time.sleep(0.5)
-    base, ext = os.path.splitext(out)
-    alt = f"{base}_{time.strftime('%H%M%S')}{ext}"
-    os.replace(tmp, alt)
-    return alt
+    done = []
+    try:
+        if audio in ("with", "both"):
+            # same pictures, the music in place of the silence: from its start, cut to the
+            # reel's length, faded out if asked
+            out_fade = min(max(float(s.get("audio_fade", 0.6)), 0.0), seconds)
+            chain = f"[1:a]aresample=44100,apad,atrim=0:{seconds:.3f}"
+            if out_fade > 0:
+                chain += f",afade=t=out:st={seconds - out_fade:.3f}:d={out_fade:.3f}"
+            with_music = project.output(cfg, audio=True)
+            tmp2 = with_music + ".part.mp4"
+            mux = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-i", music,
+                                  "-filter_complex", chain + "[a]", "-map", "0:v", "-map", "[a]",
+                                  "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp2])
+            if mux.returncode:
+                if os.path.exists(tmp2):
+                    os.remove(tmp2)
+                raise RuntimeError("ffmpeg could not add the music (is the audio file readable?)")
+            done.append(_place(tmp2, with_music))
+        if audio in ("without", "both"):
+            done.insert(0, _place(tmp, out))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return done
 
 
 if __name__ == "__main__":
@@ -678,4 +710,4 @@ if __name__ == "__main__":
         if done % 150 == 0 or done == n:
             print(f"  {100 * done // n}%", flush=True)
 
-    print(render(proj, conf, show))
+    print("\n".join(render(proj, conf, show)))

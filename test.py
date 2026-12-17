@@ -139,8 +139,15 @@ class Projects(unittest.TestCase):
         cfg["audio"] = "beep.wav"
         cfg = R.normalize(cfg)
         seen = []
-        out = R.render(self.proj, cfg, lambda d, n: seen.append((d, n)))
+        files = R.render(self.proj, cfg, lambda d, n: seen.append((d, n)), audio="both")
         self.assertEqual(seen[-1], (90, 90))
+        self.assertEqual([os.path.basename(f) for f in files], ["My reel.mp4", "My reel_audio.mp4"])
+        self.assertEqual(sorted(f for f in os.listdir(self.proj.dir) if f.endswith(".mp4")), ["My reel.mp4", "My reel_audio.mp4"])
+        loud = lambda f: float(subprocess.run(["ffmpeg", "-hide_banner", "-t", "1", "-i", f, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                                              capture_output=True, text=True).stderr.split("max_volume:")[1].split("dB")[0])
+        self.assertLess(loud(files[0]), -80)             # silent
+        self.assertGreater(loud(files[1]), -40)          # the beep
+        out = files[1]
         info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", out],
                                          capture_output=True, text=True, check=True).stdout)["streams"]
         kinds = {s["codec_type"]: s for s in info}
@@ -159,7 +166,7 @@ class Projects(unittest.TestCase):
             cfg = self.proj.load()
             cfg.update(items=[{"name": "a"}], audio="beep.wav")
             cfg["settings"].update(target=2, audio_fade=fade)
-            out = R.render(self.proj, R.normalize(cfg))
+            out = R.render(self.proj, R.normalize(cfg))[-1]
             err = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "1.5", "-i", out, "-vn", "-af", "volumedetect",
                                   "-f", "null", "-"], capture_output=True, text=True).stderr
             return float(err.split("mean_volume:")[1].split("dB")[0])

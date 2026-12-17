@@ -260,7 +260,7 @@
 <dialog id="audioDlg" aria-labelledby="audioDlgTitle">
   <div class="dlgHead"><h2 id="audioDlgTitle">Render with the music?</h2></div>
   <p id="audioDlgText" style="margin:0 0 14px;color:var(--muted);max-width:360px"></p>
-  <div class="btns" style="margin:0"><button id="audioYes" class="primary">With audio</button><button id="audioNo">Without audio</button><button id="audioCancel">Cancel</button></div>
+  <div class="btns" style="margin:0"><button id="audioBoth" class="primary">Both</button><button id="audioYes">With audio</button><button id="audioNo">Without audio</button><button id="audioCancel">Cancel</button></div>
 </dialog>
 <dialog id="videoDlg">
   <video class="media" id="video" controls playsinline></video>
@@ -273,7 +273,7 @@ const $ = id => document.getElementById(id);
 const TITLE = "__title__", END = "__end__";
 const isCard = n => n === TITLE || n === END;
 const cardOf = n => n === TITLE ? cfg.title : cfg.end;
-let cfg, meta, maxScale, tail, minNormal, ver, outPath = "", byId = {}, selected = null;
+let cfg, meta, maxScale, tail, minNormal, ver, outPath = "", outAudio = "", lastVideo = "", byId = {}, selected = null;
 // what is known about a drawing; a drawing whose image is not in the project is "missing"
 const M = n => meta[n] || { ar: 1.25, month: "", mkey: "9999-99", group: "", missing: true };
 const live = () => cfg.items.filter(i => i.include && !M(i.name).missing);
@@ -393,7 +393,7 @@ async function flush() {
     const r = await fetch("/api/config?rev=" + rev, { method: "POST", body: JSON.stringify(cfg) });
     const j = await r.json();
     if (r.status === 409) { stale = true; showStale(); }
-    else if (r.ok) { rev = j.rev; outPath = j.output; showProject(); $("saved").textContent = "Saved"; }
+    else if (r.ok) { rev = j.rev; outPath = j.output; outAudio = j.output_audio; showProject(); $("saved").textContent = "Saved"; }
     else $("saved").textContent = "Not saved";
   } catch { $("saved").textContent = "Not saved"; }
   saving = false;
@@ -415,7 +415,7 @@ async function post(path, body) {
 function showProject() {
   $("projName").textContent = "· " + cfg.name;
   document.title = cfg.name + " · Reel";
-  $("pOut").textContent = "The video is saved as " + outPath;
+  $("pOut").textContent = "The video is saved as " + outPath + (cfg.audio ? ", and with the music as " + outAudio.split(/[\\/]/).pop() : "");
   $("aName").textContent = cfg.audio || "No music";
   $("aRemove").disabled = !cfg.audio;
 }
@@ -1028,21 +1028,25 @@ async function poll() {
       : `Rendering ${Math.floor(100 * j.done / j.total)}%`;
     pollTimer = setTimeout(poll, 500);
   } else if (j.state === "done") {
-    $("renderMsg").textContent = `Rendered ${j.output.split(/[\\/]/).pop()}`;
-    $("renderMsg").title = j.output;
+    const files = [].concat(j.output);
+    $("renderMsg").textContent = "Rendered " + files.map(f => f.split(/[\\/]/).pop()).join(" and ");
+    $("renderMsg").title = files.join("\n");
+    lastVideo = files[files.length - 1];
   } else {
     $("renderMsg").textContent = j.state === "error" ? "Render failed: " + j.message : j.message;
   }
 }
 // with a track in the project, Render first asks whether the video gets it
 function askAudio() {
-  if (!cfg.audio) return Promise.resolve("0");
+  if (!cfg.audio) return Promise.resolve("without");
   return new Promise(done => {
     const d = $("audioDlg");
-    $("audioDlgText").textContent = `This project's track is ${cfg.audio}. Without audio, the video gets a silent track, for adding the music in Instagram.`;
+    const file = p => p.split(/[\\/]/).pop();
+    $("audioDlgText").textContent = `With audio: ${file(outAudio)}, with ${cfg.audio}. Without audio: ${file(outPath)}, silent, for adding the music in Instagram. Both writes the two files from one render.`;
     const pick = v => { d.onclose = null; d.close(); done(v); };
-    $("audioYes").onclick = () => pick("1");
-    $("audioNo").onclick = () => pick("0");
+    $("audioBoth").onclick = () => pick("both");
+    $("audioYes").onclick = () => pick("with");
+    $("audioNo").onclick = () => pick("without");
     $("audioCancel").onclick = () => pick(null);
     d.onclose = () => done(null);              // Esc
     d.showModal();
@@ -1072,7 +1076,7 @@ $("cancelBtn").addEventListener("click", () => fetch("/api/cancel", { method: "P
 $("folderBtn").addEventListener("click", () => fetch("/api/open-folder", { method: "POST" }));
 $("watchBtn").addEventListener("click", () => {
   $("video").src = "/video?t=" + Date.now();
-  $("videoInfo").textContent = outPath;
+  $("videoInfo").textContent = lastVideo || outPath;
   $("videoDlg").showModal();
   $("video").play().catch(() => {});
 });
@@ -1172,7 +1176,7 @@ $("pNew").addEventListener("click", async () => {
 (async () => {
   const st = await (await fetch("/api/state")).json();
   cfg = st.config; meta = st.meta; maxScale = st.max_scale; tail = st.tail; minNormal = st.min_normal; ver = st.version + "." + st.rev; rev = st.rev;
-  outPath = st.output;
+  outPath = st.output; outAudio = st.output_audio;
   $("pList").append(...st.projects.map(p => new Option(p.name, p.slug, false, p.slug === st.current)));
   if (cfg.audio) $("music").src = "/audio?v=" + ver;
   cfg.items.forEach(i => byId[i.id] = i);

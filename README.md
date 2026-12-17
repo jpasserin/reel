@@ -79,7 +79,9 @@ the other (text, avatar, background, time).
 **Settings → Music**: choose one audio file (MP3, M4A, WAV, AAC, OGG, FLAC,
 Opus). It plays from its start, stops at the end of the reel with a **fade-out**
 whose length you set (0 = a plain cut), and is heard in *Play preview*. There
-is no other audio editing. *Render video* asks whether to include the track.
+is no other audio editing. *Render video* asks which
+version to write: **without audio** (`<name>.mp4`, silent, for adding the music
+in Instagram), **with audio** (`<name>_audio.mp4`), or **both** from one render.
 
 Enter the track's **tempo (BPM)** and Reel lists reel lengths at which every
 drawing lasts a round number of beats, so every change of drawing lands on a

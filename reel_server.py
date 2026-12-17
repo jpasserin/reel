@@ -150,18 +150,18 @@ def state():
                    "mkey": R.month_key(n), "group": R.group_of(n)}
     return {"config": cfg, "meta": meta, "projects": list_projects(),
             "current": os.path.basename(_proj.dir), "folder": _proj.dir, "root": ROOT,
-            "output": _proj.output(cfg), "max_scale": R.MAX_SCALE, "tail": R.TAIL,
+            "output": _proj.output(cfg), "output_audio": _proj.output(cfg, audio=True), "max_scale": R.MAX_SCALE, "tail": R.TAIL,
             "min_normal": R.MIN_NORMAL, "version": VERSION, "rev": _rev}
 
 
-def run_render(project, cfg):
+def run_render(project, cfg, audio):
     def progress(done, total):
         with _job_lock:
             _job.update(done=done, total=total)
     try:
-        out = R.render(project, cfg, progress, _cancel)
-        with _job_lock:
-            _job.update(state="done", output=out, path=out, message="")
+        files = R.render(project, cfg, progress, _cancel, audio)
+        with _job_lock:      # "Watch video" plays the last one: the music version when there is one
+            _job.update(state="done", output=files, path=files[-1], message="")
     except InterruptedError:
         with _job_lock:
             _job.update(state="idle", message="Render cancelled.")
@@ -328,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
             _proj.save(cfg)
             _rev += 1
             return self.send({"ok": True, "seconds": R.total_seconds(cfg, _proj.has), "rev": _rev,
-                              "output": _proj.output(cfg)})
+                              "output": _proj.output(cfg), "output_audio": _proj.output(cfg, audio=True)})
 
         if u.path == "/api/upload":
             name = os.path.basename(q.get("name", "").replace("\\", "/")).strip()
@@ -422,10 +422,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send({"error": "already rendering"}, status=409)
                 _job.update(state="rendering", done=0, total=0, message="", output="", path="")
             _cancel.clear()
-            cfg = _proj.load()
-            if q.get("audio") == "0":         # this render only: leave the music out
-                cfg["audio"] = ""
-            threading.Thread(target=run_render, args=(_proj, cfg), daemon=True).start()
+            audio = q.get("audio") if q.get("audio") in ("with", "without", "both") else "auto"
+            threading.Thread(target=run_render, args=(_proj, _proj.load(), audio), daemon=True).start()
             return self.send({"ok": True})
         if u.path == "/api/cancel":
             _cancel.set()
