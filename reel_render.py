@@ -84,14 +84,49 @@ CARD_DEFAULTS = {
     "bg": "", "bg_scale": 1.0, "bg_x": 0.0, "bg_y": 0.0, "bg_blur": 20, "bg_dim": 0.35,
 }
 SETTINGS_DEFAULTS = {
-    "target": 60, "fast_ratio": 0.5, "slow_ratio": 1.5, "fade": 0.4, "month_label": False, "bpm": 0,
+    "fade": 0.4, "month_label": False,
+    "bpm": 120,             # the music's tempo: a drawing stays on screen for a number of beats
     "audio_fade": 0.6,      # seconds of fade-out at the end of the music; 0 = cut
     "audio_start": 0,       # seconds: above 0 the music starts that far into the track, below 0 it comes in that late
 }
 
 
-def normalize(cfg):
-    """Fill in whatever a project file (or an older montage file) leaves out."""
+DEFAULT_BPM, DEFAULT_BEATS, MIN_BEATS, MAX_BEATS = 120, 2, 0.25, 64
+
+
+def _bpm(settings):
+    try:
+        bpm = float(settings.get("bpm") or 0)
+    except (TypeError, ValueError):
+        bpm = 0
+    return bpm if 30 <= bpm <= 300 else DEFAULT_BPM
+
+
+def _legacy_seconds(cfg, has):
+    """Older projects: Fast / Normal / Slow shared out a target reel length. The seconds each
+    of the three lasted, or None when the file is not one of those."""
+    s = cfg.get("settings") or {}
+    if "target" not in s:
+        return None
+    try:
+        weights = {"fast": float(s.get("fast_ratio", 0.5)), "normal": 1.0, "slow": float(s.get("slow_ratio", 1.5))}
+        target = float(s["target"])
+    except (TypeError, ValueError):
+        return None
+    speed = lambda i: i.get("speed") if i.get("speed") in weights else "normal"
+    live = [i for i in cfg.get("items") or [] if isinstance(i, dict) and i.get("name")
+            and i.get("include", True) and (has is None or has(i["name"]))]
+    units = sum(weights[speed(i)] for i in live if not i.get("dur"))
+    fixed = sum(float(i["dur"]) for i in live if i.get("dur"))
+    lead = sum(float((cfg.get(k) or {}).get("duration", 2.0)) for k in ("title", "end") if (cfg.get(k) or {}).get("enabled"))
+    normal = max((target - lead - TAIL - fixed) / units, 0.15) if units else 0.0
+    return {k: w * normal for k, w in weights.items()} if normal else None
+
+
+def normalize(cfg, has=None):
+    """Fill in whatever a project file (or an older montage file) leaves out.
+    has(name) tells which images exist; it only matters when converting an older project."""
+    legacy = _legacy_seconds(cfg or {}, has)
     cfg = dict(cfg or {})
     cfg["name"] = str(cfg.get("name") or stem(cfg.get("output") or "") or "Untitled reel")
     cfg["export_path"] = str(cfg.get("export_path") or "")
@@ -101,6 +136,10 @@ def normalize(cfg):
         card["avatar"], card["bg"] = stem(card["avatar"]), stem(card["bg"])
         cfg[key] = card
     cfg["settings"] = dict(SETTINGS_DEFAULTS, **(cfg.get("settings") or {}))
+    cfg["settings"]["bpm"] = _bpm(cfg["settings"])
+    for old in ("target", "fast_ratio", "slow_ratio"):
+        cfg["settings"].pop(old, None)
+    beat = 60.0 / cfg["settings"]["bpm"]
     items, seen = [], set()
     for it in cfg.get("items") or []:
         if not isinstance(it, dict) or not it.get("name"):
@@ -112,11 +151,23 @@ def normalize(cfg):
         seen.add(ident)
         it["id"] = ident
         it["include"] = bool(it.get("include", True))
-        it["speed"] = it.get("speed") if it.get("speed") in ("fast", "normal", "slow") else "normal"
+        # time on screen, in beats of the music
+        try:
+            beats = float(it.get("beats") or 0)
+        except (TypeError, ValueError):
+            beats = 0
+        if beats <= 0:
+            if legacy:      # an older project: the time it had, to the nearest whole beat
+                was = float(it.get("dur") or 0) or legacy[it.get("speed") if it.get("speed") in legacy else "normal"]
+                beats = max(1, round(was / beat))
+            else:
+                beats = DEFAULT_BEATS
+        it["beats"] = round(min(max(beats, MIN_BEATS), MAX_BEATS), 4)
+        it.pop("speed", None)
         # slow zoom: "in", "out" or "off" (older files: true / false, or one switch for all)
         z = it.get("zoom", cfg["settings"].get("zoom", True))
         it["zoom"] = z if z in ("in", "out", "off") else ("in" if z else "off")
-        # a time set by hand in the timeline; without it, the Fast / Normal / Slow time applies
+        # a time set by hand in the timeline; without it, the number of beats applies
         try:
             dur = float(it.get("dur") or 0)
         except (TypeError, ValueError):
@@ -153,7 +204,7 @@ class Project:
 
     def load(self):
         with open(self.file, encoding="utf-8") as f:
-            return normalize(json.load(f))
+            return normalize(json.load(f), self.has)
 
     def save(self, cfg, path=None):
         """A private temp file, then swapped into place."""
@@ -563,28 +614,23 @@ def _card_seconds(cfg, key):
     return float(card.get("duration", 2.0)) if card.get("enabled") else 0.0
 
 
-def speed_seconds(cfg, has=None):
-    """Seconds on screen for fast / normal / slow, worked out so that the whole reel
-    (title and end cards included) lasts settings['target'] seconds."""
-    s = cfg["settings"]
-    weights = {"fast": float(s.get("fast_ratio", 0.5)), "normal": 1.0,
-               "slow": float(s.get("slow_ratio", 1.5))}
-    live = _live(cfg, has)
-    units = sum(weights[i.get("speed", "normal")] for i in live if not i.get("dur"))
-    fixed = sum(float(i["dur"]) for i in live if i.get("dur"))        # times set by hand
-    lead = _card_seconds(cfg, "title") + _card_seconds(cfg, "end")
-    normal = max((float(s.get("target", 60)) - lead - TAIL - fixed) / units, MIN_NORMAL) if units else 0.0
-    return {k: w * normal for k, w in weights.items()}
+def beat_seconds(cfg):
+    """How long one beat of the music lasts."""
+    return 60.0 / _bpm(cfg["settings"])
+
+
+def item_seconds(cfg, it):
+    """A drawing's time on screen: the one set by hand, else its number of beats."""
+    return float(it["dur"]) if it.get("dur") else max(float(it.get("beats", DEFAULT_BEATS)) * beat_seconds(cfg), MIN_DUR)
 
 
 def timeline(cfg, has=None):
     """[(kind, item, seconds)] in play order; kind is 'title', 'item' or 'end'."""
-    speeds = speed_seconds(cfg, has)
     out = []
     if cfg["title"].get("enabled"):
         out.append(("title", cfg["title"], _card_seconds(cfg, "title")))
     for it in ordered(_live(cfg, has)):
-        out.append(("item", it, float(it["dur"]) if it.get("dur") else speeds[it.get("speed", "normal")]))
+        out.append(("item", it, item_seconds(cfg, it)))
     if cfg["end"].get("enabled"):
         out.append(("end", cfg["end"], _card_seconds(cfg, "end")))
     return out

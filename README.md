@@ -41,7 +41,7 @@ new one, and pick the **export folder**. The video is saved there as
 `<project name>.mp4` (in the project folder when no export folder is set).
 
 **Montage file** saves or loads everything except the images themselves
-(order, speeds, framing, cards, settings) as one JSON file. Loading one into a
+(order, beats, framing, cards, settings) as one JSON file. Loading one into a
 project matches drawings by file name, so add the images first.
 
 ## Building a reel
@@ -53,8 +53,10 @@ project matches drawings by file name, so add the images first.
   end. Drag a drawing to reorder it inside its month.
 - Click a drawing to **frame** it: drag to move, scroll to zoom. Space above and
   below a drawing is filled with the drawing's own background.
-- Each drawing is **Fast, Normal or Slow**. You set the reel's total length;
-  the three durations follow from it.
+- Each drawing stays on screen for a **number of beats** of the music: − and +
+  on the thumbnail, or the slider (1 to 8) and the box next to it in the side
+  panel, where any value such as 1.5 can be typed. Keys **1** to **9** set it
+  too. The reel's length is the sum of it all.
 - Per drawing: a **slow zoom** — click the magnifier on the thumbnail to go
   round *zoom in → zoom out → off* — and a **crossfade or hard cut** into it
   (the round button between two drawings).
@@ -87,13 +89,17 @@ is no other audio editing. *Render video* asks which
 version to write: **without audio** (`<name>.mp4`, silent, for adding the music
 in Instagram), **with audio** (`<name>_audio.mp4`), or **both** from one render.
 
-Enter the track's **tempo (BPM)** and Reel lists reel lengths at which every
-drawing lasts a round number of beats, so every change of drawing lands on a
-beat. The title and end cards are snapped to whole beats when you pick one.
+Enter the track's **tempo (BPM)**: one beat lasts 60 / BPM seconds, and every
+drawing timed in beats follows it (120 BPM until you set one). *Settings →
+Rhythm → Set for all* gives every drawing the same number of beats.
+
+A project made before beats existed (Fast / Normal / Slow sharing out a reel
+length) is converted when opened: each drawing gets the whole number of beats
+closest to the time it had, at the project's tempo.
 
 ### Timeline: times set by hand
 
-Fast / Normal / Slow gives a quick first pass. The **Timeline** button switches
+Beats give a quick first pass. The **Timeline** button switches
 the grid for a timeline: every drawing as a block as wide as its time on
 screen, over the **waveform** of the music, with a line on every beat when a
 BPM is set (*First beat at* shifts the lines onto the track's first beat).
@@ -114,9 +120,8 @@ BPM is set (*First beat at* shifts the lines onto the track's first beat).
   to move it.
 
 A time set by hand shows on the drawing and in *Exact time* in the side panel,
-where you can also type it. The drawing keeps its Fast / Normal / Slow setting
-underneath: *Auto*, a click on a speed button, or *Reset all times* goes back
-to it.
+where you can also type it. The drawing keeps its number of beats underneath:
+*Auto*, a new number of beats, or *Reset all times* goes back to it.
 
 ### Preview and render
 

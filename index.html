@@ -114,6 +114,8 @@
   .speed button { border: 0; border-radius: 0; background: transparent; padding: 5px 0; font-size: 12px; color: var(--muted); }
   .speed button:hover { color: var(--text); }
   .speed button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .speed button.beatsLabel { color: var(--text); font-variant-numeric: tabular-nums; }
+  .card.custom .speed button.beatsLabel { color: var(--muted); text-decoration: line-through; }
   .card.removed .speed { visibility: hidden; }
 
   aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px 16px 30px; }
@@ -193,9 +195,9 @@
       <label>Zoom <input type="range" id="tlZoom" min="0" max="1" step="0.01" value="0.35"></label>
       <label><input type="checkbox" id="tlSnap" checked> Snap to beats</label>
       <label>First beat at <input type="number" id="tlOffset" min="0" max="60" step="0.01"> s</label>
-      <button id="tlReset" title="Forget every time set by hand: back to the Fast / Normal / Slow times">Reset all times</button>
+      <button id="tlReset" title="Forget every time set by hand: back to its number of beats">Reset all times</button>
       <label title="Where the music starts: 2 skips the first 2 seconds of the track, -2 lets the reel run 2 seconds before the music comes in">Music starts at <input type="number" id="tlAStart" min="-60" max="3600" step="0.01"> s</label>
-      <label title="The music's tempo: the beat lines follow it">BPM <input type="number" id="tlBpm" min="30" max="300" step="1" placeholder="off"></label>
+      <label title="The music's tempo: the beat lines follow it">BPM <input type="number" id="tlBpm" min="30" max="300" step="1" ></label>
       <label title="Off: the dragged picture gives back what the one before it takes, so the pictures after it stay put. On: the dragged picture keeps its length and every picture after it is pushed along (the reel gets longer or shorter). Shift does the opposite while you hold it."><input type="checkbox" id="tlKeep"> Maintain next image duration</label>
     </div>
     <div id="tlScroll"><div id="tlInner">
@@ -219,13 +221,13 @@
           <button id="fitBtn">Whole drawing</button>
           <button id="fillBtn">Fill the frame</button>
         </div>
-        <div class="row"><label>Time on screen</label>
-          <div class="seg" id="selSpeed">
-            <button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button>
-          </div>
+        <div class="row"><label for="selBeats">Beats on screen</label>
+          <input type="range" id="selBeatsR" min="1" max="8" step="1" list="beatTicks" aria-label="Beats on screen" style="flex:1;min-width:0;accent-color:var(--accent)">
+          <datalist id="beatTicks"><option value="1"><option value="2"><option value="3"><option value="4"><option value="5"><option value="6"><option value="7"><option value="8"></datalist>
+          <input type="number" id="selBeats" min="0.25" max="64" step="0.5" style="flex:none;width:64px" title="Any number of beats, 1.5 for instance">
         </div>
         <div class="row"><label for="selDur">Exact time</label><input type="number" id="selDur" min="0.1" max="120" step="0.01"><span class="unit">s</span>
-          <button id="selDurAuto" title="Forget the time set by hand: back to the Fast / Normal / Slow time">Auto</button></div>
+          <button id="selDurAuto" title="Forget the time set by hand: back to the number of beats">Auto</button></div>
         <div class="row"><label>Slow zoom</label>
           <div class="seg" id="selZoom">
             <button data-z="in">In</button><button data-z="out">Out</button><button data-z="off">Off</button>
@@ -254,7 +256,7 @@
         </div>
       </div>
       <div class="keys">
-        <kbd>&larr;</kbd> <kbd>&rarr;</kbd> select &nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> fast / normal / slow &nbsp; <kbd>Del</kbd> remove or restore &nbsp; <kbd>D</kbd> duplicate &nbsp; <kbd>Z</kbd> zoom-in &nbsp; <kbd>X</kbd> crossfade<br>Drag a drawing to reorder it inside its month.
+        <kbd>&larr;</kbd> <kbd>&rarr;</kbd> select &nbsp; <kbd>1</kbd> … <kbd>9</kbd> beats on screen &nbsp; <kbd>Del</kbd> remove or restore &nbsp; <kbd>D</kbd> duplicate &nbsp; <kbd>Z</kbd> zoom-in &nbsp; <kbd>X</kbd> crossfade<br>Drag a drawing to reorder it inside its month.
       </div>
     </section>
   </aside>
@@ -280,16 +282,13 @@
       <div class="row"><label for="aStart">Start at</label><input type="number" id="aStart" min="-60" max="3600" step="0.01" style="flex:none;width:72px"><span class="unit">s into the track (below 0: the music comes in later)</span></div>
       <div class="row"><label for="aFade">Fade out</label><input type="number" id="aFade" min="0" max="30" step="0.1" style="flex:none;width:72px"><span class="unit">s at the end (0 = cut)</span></div>
       <div class="hint" style="text-align:left;margin-left:100px">One track, played from its start and stopped at the end of the reel.</div>
-      <div class="row"><label for="sBpm">Music tempo</label><input type="number" id="sBpm" min="30" max="300" step="1" placeholder="off" style="flex:none;width:72px"><span class="unit">BPM (beats per minute)</span></div>
-      <div id="beatInfo" hidden></div>
+      <div class="row"><label for="sBpm">Music tempo</label><input type="number" id="sBpm" min="30" max="300" step="1" style="flex:none;width:72px"><span class="unit">BPM (beats per minute)</span></div>
+      <div id="speedInfo"></div>
     </section>
 
     <section>
       <h3>Rhythm</h3>
-      <div class="row"><label for="sTarget">Reel length</label><input type="text" id="sTarget" inputmode="numeric" style="flex:none;width:72px"><span class="unit">min:sec</span></div>
-      <div id="speedInfo"></div>
-      <div class="row"><label for="sFastR">Fast</label><input type="number" id="sFastR" min="0.1" max="1" step="0.05"><span class="unit">× Normal</span></div>
-      <div class="row"><label for="sSlowR">Slow</label><input type="number" id="sSlowR" min="1" max="5" step="0.1"><span class="unit">× Normal</span></div>
+      <div class="row"><label for="sBeatsAll">Every drawing</label><input type="number" id="sBeatsAll" min="0.25" max="64" step="0.5" value="2" style="flex:none;width:72px"><span class="unit">beats</span><button id="sBeatsApply" title="Give every drawing this number of beats">Set for all</button></div>
       <div class="row"><label for="sFade">Crossfade</label><input type="number" id="sFade" min="0" max="1.5" step="0.05"><span class="unit">s (0 = hard cuts)</span></div>
       <div class="row"><label>Slow zoom</label><div class="btns" style="flex:1;margin:0"><button id="zoomAll">In for all</button><button id="zoomOutAll">Out for all</button><button id="zoomNone">Off for all</button></div></div>
       <div class="row"><label>Crossfades</label><div class="btns" style="flex:1;margin:0"><button id="fadeAll">On for all</button><button id="fadeNone">Off for all</button></div></div>
@@ -339,77 +338,12 @@ let cfg, meta, maxScale, tail, minNormal, ver, outPath = "", outAudio = "", last
 const M = n => meta[n] || { ar: 1.25, month: "", mkey: "9999-99", group: "", missing: true };
 const live = () => cfg.items.filter(i => i.include && !M(i.name).missing);
 const cardSecs = c => c.enabled ? +c.duration || 0 : 0;
-// a drawing's time on screen is its Fast / Normal / Slow time, unless one was set by hand (it.dur)
-const MIN_DUR = 0.1;
+// a drawing's time on screen is its number of beats, unless a time was set by hand (it.dur)
+const MIN_DUR = 0.1, MIN_BEATS = 0.25, MAX_BEATS = 64;
 const custom = i => i.dur > 0;
-const freeUnits = w => live().filter(i => !custom(i)).reduce((a, i) => a + w[i.speed], 0);
-const fixedSecs = () => live().reduce((a, i) => a + (custom(i) ? +i.dur : 0), 0);
-
-// ---------- helpers
-// seconds for fast / normal / slow, worked out from the target reel length
-function speeds() {
-  const s = cfg.settings, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
-  const units = freeUnits(w);
-  const lead = cardSecs(cfg.title) + cardSecs(cfg.end);
-  const normal = units ? Math.max((s.target - lead - tail - fixedSecs()) / units, minNormal) : 0;
-  return { fast: w.fast * normal, normal, slow: w.slow * normal };
-}
-// reel lengths at which every drawing lasts a round number of beats
-const BEAT_STEPS = [1, 2, 3, 4, 6, 8];
-const beatNum = n => String(+n.toFixed(2));
-function beatOptions() {
-  const s = cfg.settings, bpm = +s.bpm;
-  if (!(bpm >= 30 && bpm <= 300)) return null;
-  const b = 60 / bpm, w = { fast: +s.fast_ratio, normal: 1, slow: +s.slow_ratio };
-  const units = freeUnits(w);
-  if (!units) return { b, w, list: [] };
-  const beatsOf = c => c.enabled ? Math.max(1, Math.round((+c.duration || 0) / b)) : 0;
-  const leadBeats = beatsOf(cfg.title), endBeats = beatsOf(cfg.end);
-  const lead = +(leadBeats * b).toFixed(4), end = +(endBeats * b).toFixed(4);
-  const list = BEAT_STEPS.map(m => ({ m, lead, leadBeats, end, endBeats, target: lead + end + fixedSecs() + units * m * b + tail }))
-    .filter(o => o.target <= 600);
-  return { b, w, list };
-}
-function updateBeat() {
-  const box = $("beatInfo"), o = beatOptions();
-  box.hidden = !o;
-  if (!o) return;
-  const s = cfg.settings, near = v => Math.abs(v - Math.round(v)) < 0.01;
-  const nb = SP.normal / o.b;
-  const titleOk = [cfg.title, cfg.end].every(c => !c.enabled || near(c.duration / o.b));
-  const cur = near(nb) && titleOk ? o.list.find(x => x.m === Math.round(nb) && Math.abs(x.target - s.target) < 0.02) : null;
-  const grid = v => near(v * 2);          // whole or half beats
-  const off = [["Fast", o.w.fast], ["Slow", o.w.slow]].filter(([, r]) => !o.list.every(x => grid(x.m * r)) && !grid(2 * r)).map(([n]) => n);
-  box.innerHTML = "";
-  const st = document.createElement("div");
-  st.className = "state" + (cur ? " ok" : "");
-  st.textContent = cur ? `On the beat: one beat is ${o.b.toFixed(3)} s.`
-    : `One beat is ${o.b.toFixed(3)} s. Pick a length to put every change of drawing on a beat:`;
-  box.append(st);
-  for (const x of o.list) {
-    const bt = document.createElement("button");
-    bt.type = "button";
-    bt.setAttribute("aria-pressed", String(x === cur));
-    bt.textContent = `${fmt(x.target)}  ·  Fast ${beatNum(x.m * o.w.fast)} · Normal ${x.m} · Slow ${beatNum(x.m * o.w.slow)} beats`
-      + (x.leadBeats ? `  ·  title ${x.leadBeats}` : "") + (x.endBeats ? `  ·  end ${x.endBeats}` : "");
-    bt.addEventListener("click", () => {
-      s.target = +x.target.toFixed(4);
-      if (cfg.title.enabled) cfg.title.duration = x.lead;
-      if (cfg.end.enabled) cfg.end.duration = x.end;
-      if (isCard(selected)) fillCardForm();
-      $("sTarget").value = fmt(s.target);
-      refreshAll(false); save();
-    });
-    box.append(bt);
-  }
-  if (off.length) {
-    const n = document.createElement("div");
-    n.textContent = `${off.join(" and ")} drawings fall between beats with the current × Normal values (0.5 and 1.5 keep them on the beat).`;
-    box.append(n);
-  }
-}
-let SP = null;
-const secs = it => custom(it) ? +it.dur : SP[it.speed];
+const beat = () => { const bpm = +cfg.settings.bpm; return bpm >= 30 && bpm <= 300 ? 60 / bpm : 0.5; };
+const beatNum = n => String(+(+n).toFixed(2));
+const secs = it => custom(it) ? +it.dur : Math.max((+it.beats || 2) * beat(), MIN_DUR);
 const monthName = k => k === "9999-99" ? "Undated" : new Date(k + "-15").toLocaleString("en", { month: "long", year: "numeric" });
 function parseTime(v) {
   const m = String(v).trim().match(/^(\d+):(\d{1,2})$/);
@@ -493,20 +427,14 @@ function showStale() {
 
 // ---------- stats
 function updateStats() {
-  SP = speeds();
   const inc = live();
   let t = inc.reduce((a, i) => a + secs(i), 0) + cardSecs(cfg.title) + cardSecs(cfg.end);
   if (t) t += tail;
-  const n = { fast: 0, normal: 0, slow: 0 };
-  inc.forEach(i => n[i.speed]++);
-  $("stats").innerHTML = `<b>${inc.length}</b> drawings &nbsp;·&nbsp; <b>${fmt(t)}</b> &nbsp;·&nbsp; ${n.fast} fast, ${n.normal} normal, ${n.slow} slow`
+  const byHand = inc.filter(custom).length;
+  $("stats").innerHTML = `<b>${inc.length}</b> drawings &nbsp;·&nbsp; <b>${fmt(t)}</b> &nbsp;·&nbsp; ${beatNum(cfg.settings.bpm)} BPM`
+    + (byHand ? ` &nbsp;·&nbsp; ${byHand} timed by hand` : "")
     + (cfg.items.length - inc.length ? ` &nbsp;·&nbsp; ${cfg.items.length - inc.length} removed` : "");
-  const over = t > cfg.settings.target + 0.05;
-  $("speedInfo").classList.toggle("warn", over);
-  $("speedInfo").textContent = over
-    ? `Too many drawings for ${fmt(cfg.settings.target)}: at the shortest timing the reel runs ${fmt(t)}.`
-    : `Fast ${SP.fast.toFixed(2)} s · Normal ${SP.normal.toFixed(2)} s · Slow ${SP.slow.toFixed(2)} s`;
-  updateBeat();
+  $("speedInfo").textContent = `One beat is ${beat().toFixed(3)} s. The reel runs ${fmt(t)}.`;
 }
 
 // ---------- grid
@@ -593,7 +521,7 @@ function card(it) {
   el.draggable = true;
   el.innerHTML = `<img alt="" loading="lazy" draggable="false"><span class="secs"></span><span class="removedTag">Removed</span><span class="tag"></span><button class="zoomIcon"></button>
     <button class="x" title="Remove from the reel" aria-label="Remove or restore"></button>
-    <div class="speed"><button data-s="fast">Fast</button><button data-s="normal">Normal</button><button data-s="slow">Slow</button></div>`;
+    <div class="speed"><button data-d="-1" title="One beat less" aria-label="One beat less">−</button><button class="beatsLabel" disabled></button><button data-d="1" title="One beat more" aria-label="One beat more">+</button></div>`;
   el.querySelector("img").alt = it.name;
   el.querySelector(".tag").textContent = [M(it.name).group, it.copy ? "copy" : ""].filter(Boolean).join(" · ");
   el.querySelector(".tag").hidden = !el.querySelector(".tag").textContent;
@@ -625,8 +553,8 @@ function card(it) {
   el.addEventListener("keydown", e => { if (e.key === "Enter") select(it.id); });
   el.querySelector(".x").addEventListener("click", e => { e.stopPropagation(); toggleRemove(it); });
   el.querySelector(".zoomIcon").addEventListener("click", e => { e.stopPropagation(); toggleZoom(it); });
-  el.querySelectorAll(".speed button").forEach(b =>
-    b.addEventListener("click", e => { e.stopPropagation(); setSpeed(it, b.dataset.s); }));
+  el.querySelectorAll(".speed button[data-d]").forEach(b =>
+    b.addEventListener("click", e => { e.stopPropagation(); stepBeats(it, +b.dataset.d); }));
   return el;
 }
 let dragName = null;
@@ -673,7 +601,7 @@ function refreshCard(name, image) {
   tx.innerHTML = it.fade ? ICON_FADE : ICON_CUT;
   tx.title = it.fade ? "Crossfade into this drawing (click for a hard cut)" : "Hard cut into this drawing (click for a crossfade)";
   tx.setAttribute("aria-label", tx.title);
-  el.querySelectorAll(".speed button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === it.speed));
+  el.querySelector(".beatsLabel").textContent = beatNum(it.beats) + (+it.beats === 1 ? " beat" : " beats");
   if (image) el.querySelector("img").src = previewUrl(it, 200, false);
 }
 function refreshAll(images) {
@@ -685,7 +613,15 @@ function refreshAll(images) {
 }
 
 // ---------- edits
-function setSpeed(it, s) { it.speed = s; delete it.dur; refreshAll(false); save(); }      // back to the first-pass time
+// a number of beats also forgets a time set by hand
+function setBeats(it, b) {
+  if (!it || !(b > 0)) return;
+  it.beats = +Math.min(Math.max(b, MIN_BEATS), MAX_BEATS).toFixed(4);
+  delete it.dur;
+  refreshAll(false); save();
+}
+// one whole beat less or more (1.5 goes to 1 or 2)
+const stepBeats = (it, d) => setBeats(it, d < 0 ? Math.max(Math.ceil(it.beats) - 1, it.beats > 1 ? 1 : 0.5) : Math.floor(it.beats) + 1);
 function toggleRemove(it) {
   if (it.copy) return deleteCopy(it);
   it.include = !it.include; refreshAll(false); save();
@@ -746,7 +682,8 @@ function refreshPanel() {
   $("deleteBtn").hidden = it.copy || (it.include && !M(it.name).missing);
   $("zoom").max = maxScale;
   $("zoom").value = it.scale;
-  document.querySelectorAll("#selSpeed button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === it.speed));
+  $("selBeatsR").value = Math.min(8, Math.max(1, Math.round(it.beats)));
+  if (document.activeElement !== $("selBeats")) $("selBeats").value = beatNum(it.beats);
   document.querySelectorAll("#selZoom button").forEach(b => b.setAttribute("aria-pressed", b.dataset.z === it.zoom));
   if (document.activeElement !== $("selDur")) $("selDur").value = +secs(it).toFixed(2);
   $("selDurAuto").disabled = !custom(it);
@@ -870,7 +807,8 @@ $("fitBtn").addEventListener("click", () => { const it = byId[selected]; it.scal
 $("fillBtn").addEventListener("click", () => { const it = byId[selected]; it.scale = fillScale(M(it.name).ar); it.x = 0; it.y = 0; framingChanged(); });
 $("removeBtn").addEventListener("click", () => toggleRemove(byId[selected]));
 $("dupBtn").addEventListener("click", () => duplicate(byId[selected]));
-document.querySelectorAll("#selSpeed button").forEach(b => b.addEventListener("click", () => setSpeed(byId[selected], b.dataset.s)));
+$("selBeatsR").addEventListener("input", e => setBeats(byId[selected], +e.target.value));
+$("selBeats").addEventListener("change", e => { setBeats(byId[selected], +e.target.value); refreshPanel(); });
 
 // title card and end card form (one form, filled from whichever is selected)
 function fillCardForm() {
@@ -927,11 +865,12 @@ function bindTitle() {
 // rhythm settings
 function bindSettings() {
   const s = cfg.settings;
-  $("sTarget").value = fmt(s.target);
-  $("sTarget").addEventListener("change", e => {
-    const t = parseTime(e.target.value);
-    if (t) { s.target = t; refreshAll(false); save(); }
-    e.target.value = fmt(s.target);
+  $("sBeatsApply").addEventListener("click", () => {
+    const b = +$("sBeatsAll").value;
+    if (!(b >= MIN_BEATS && b <= MAX_BEATS)) return;
+    if (!confirm(`Give every drawing ${beatNum(b)} ${b === 1 ? "beat" : "beats"}?\n\nTimes set by hand are forgotten too.`)) return;
+    cfg.items.forEach(i => { i.beats = b; delete i.dur; });
+    refreshAll(false); save();
   });
   // music fade-out
   $("aStart").value = audioStart();
@@ -958,13 +897,9 @@ function bindSettings() {
       s[key] = v; refreshAll(false); save();
     });
   };
-  num("sFastR", "fast_ratio", 0.1, 1); num("sSlowR", "slow_ratio", 1, 5); num("sFade", "fade", 0, 1.5);
-  $("sBpm").value = s.bpm || "";
-  $("sBpm").addEventListener("input", e => {
-    const v = +e.target.value;
-    if (e.target.value !== "" && !(v >= 30 && v <= 300)) return;
-    s.bpm = v || 0; updateBeat(); $("tlBpm").value = s.bpm || ""; drawTimeline(); save();
-  });
+  num("sFade", "fade", 0, 1.5);
+  $("sBpm").value = s.bpm;
+  $("sBpm").addEventListener("input", setBpm);
   $("sMonth").checked = s.month_label;
   $("sMonth").addEventListener("change", e => { s.month_label = e.target.checked; refreshBig(); save(); });
   // month label look and position: one setting for every drawing
@@ -990,13 +925,11 @@ function bindSettings() {
   $("fadeAll").addEventListener("click", () => setAll("fade", true));
   $("fadeNone").addEventListener("click", () => setAll("fade", false));
   document.querySelectorAll("#selZoom button").forEach(b => b.addEventListener("click", () => setZoom(byId[selected], b.dataset.z)));
-  // a time typed by hand: the reel gets longer or shorter by the difference
+  // a time typed by hand, in place of the number of beats
   $("selDur").addEventListener("change", e => {
     const it = byId[selected], v = +e.target.value;
     if (!it || !(v >= MIN_DUR)) { refreshPanel(); return; }
-    cfg.settings.target += v - secs(it);
     it.dur = v;
-    $("sTarget").value = fmt(cfg.settings.target);
     refreshAll(false); save();
   });
   $("selDurAuto").addEventListener("click", () => { const it = byId[selected]; if (it) { delete it.dur; refreshAll(false); save(); } });
@@ -1018,7 +951,7 @@ document.addEventListener("keydown", e => {
   }
   const it = byId[selected];
   if (!it) return;
-  if ("123".includes(e.key)) setSpeed(it, ["fast", "normal", "slow"]["123".indexOf(e.key)]);
+  if ("123456789".includes(e.key)) setBeats(it, +e.key);
   if (e.key === "Delete" || e.key === "Backspace") { toggleRemove(it); e.preventDefault(); }
   if (e.key === "d" || e.key === "D") duplicate(it);
   if (e.key === "z" || e.key === "Z") toggleZoom(it);
@@ -1288,7 +1221,6 @@ function sequence() {
   return out;
 }
 const tlTotal = () => tlSeq.reduce((a, e) => a + e.d, 0) + (tlSeq.length ? tail : 0);
-const beat = () => { const bpm = +cfg.settings.bpm; return bpm >= 30 && bpm <= 300 ? 60 / bpm : 0; };
 const beatOffset = () => +cfg.settings.beat_offset || 0;
 function setMode(m) {
   mode = m;
@@ -1299,7 +1231,7 @@ function setMode(m) {
   $("modeBtn").textContent = m === "timeline" ? "Grid" : "Timeline";
   if (m === "timeline") {
     $("tlOffset").value = beatOffset();
-    $("tlBpm").value = cfg.settings.bpm || "";
+    $("tlBpm").value = cfg.settings.bpm;
     $("tlAStart").value = audioStart();
     buildTimeline();
     if (cfg.audio && !wave) fetch("/api/waveform").then(r => r.json()).then(j => { wave = j; drawTimeline(); }).catch(() => {});
@@ -1423,7 +1355,7 @@ function drawTimeline(w) {
 function tlDown(ev, k, el) {
   if (ev.button) return;
   const e = tlSeq[k], prev = tlSeq[k - 1];
-  const x0 = ev.clientX, start0 = e.start, d0 = e.d, p0 = prev ? prev.d : 0, target0 = cfg.settings.target;
+  const x0 = ev.clientX, start0 = e.start, d0 = e.d, p0 = prev ? prev.d : 0;
   let moved = false;
   el.setPointerCapture(ev.pointerId);
   const move = m => {
@@ -1444,10 +1376,8 @@ function tlDown(ev, k, el) {
     // start again from how things were when the drag began, then apply
     tlSeq[k - 1].set(p0 + delta);
     if (push) {                          // this one keeps its length; the reel grows or shrinks
-      cfg.settings.target = target0 + delta;
       if (e.wasFree) delete e.it.dur; else e.set(d0);
     } else {
-      cfg.settings.target = target0;
       e.set(d0 - delta);
     }
     updateStats();
@@ -1461,7 +1391,7 @@ function tlDown(ev, k, el) {
     el.removeEventListener("pointerup", up);
     el.removeEventListener("pointercancel", up);
     el.classList.remove("moving");
-    if (moved) { $("sTarget").value = fmt(cfg.settings.target); refreshAll(false); }
+    if (moved) refreshAll(false);
     select(e.id);
     showTime();
   };
@@ -1527,17 +1457,21 @@ $("tlRuler").addEventListener("pointerdown", tlSeek);
 $("tlWave").addEventListener("pointerdown", tlSeek);
 $("tlZoom").addEventListener("input", () => { layoutTimeline(); $("tlScroll").scrollLeft = Math.max(0, tlT * tlPps - $("tlScroll").clientWidth / 2); });
 $("tlOffset").addEventListener("input", e => { const v = +e.target.value; if (v >= 0) { cfg.settings.beat_offset = v; drawTimeline(); save(); } });
-$("tlBpm").addEventListener("input", e => {
+// the tempo: every drawing timed in beats follows it
+function setBpm(e) {
   const v = +e.target.value;
-  if (e.target.value !== "" && !(v >= 30 && v <= 300)) return;
-  cfg.settings.bpm = v || 0; $("sBpm").value = cfg.settings.bpm || ""; updateBeat(); drawTimeline(); save();
-});
+  if (!(v >= 30 && v <= 300)) return;
+  cfg.settings.bpm = v;
+  for (const id of ["sBpm", "tlBpm"]) if ($(id) !== e.target) $(id).value = v;
+  refreshAll(false); save();
+}
+$("tlBpm").addEventListener("input", setBpm);
 $("aStart").addEventListener("input", setAudioStart);
 $("tlAStart").addEventListener("input", setAudioStart);
 $("tlKeep").checked = localStorage.getItem("reel.keepNext") === "1";
 $("tlKeep").addEventListener("change", e => localStorage.setItem("reel.keepNext", e.target.checked ? "1" : "0"));
 $("tlReset").addEventListener("click", () => {
-  if (!cfg.items.some(custom) || !confirm("Forget every time set by hand?\n\nEach drawing goes back to its Fast / Normal / Slow time.")) return;
+  if (!cfg.items.some(custom) || !confirm("Forget every time set by hand?\n\nEach drawing goes back to its number of beats.")) return;
   cfg.items.forEach(i => delete i.dur);
   refreshAll(false); save();
 });
@@ -1546,7 +1480,7 @@ window.addEventListener("resize", () => { if (mode === "timeline") layoutTimelin
 // ---------- start
 (async () => {
   const st = await (await fetch("/api/state")).json();
-  cfg = st.config; meta = st.meta; maxScale = st.max_scale; tail = st.tail; minNormal = st.min_normal; ver = st.version + "." + st.rev; rev = st.rev;
+  cfg = st.config; meta = st.meta; maxScale = st.max_scale; tail = st.tail; ver = st.version + "." + st.rev; rev = st.rev;
   outPath = st.output; outAudio = st.output_audio;
   $("pList").append(...st.projects.map(p => new Option(p.name, p.slug, false, p.slug === st.current)));
   if (cfg.audio) $("music").src = "/audio?v=" + ver;
@@ -1554,7 +1488,6 @@ window.addEventListener("resize", () => { if (mode === "timeline") layoutTimelin
   // each drawing has its own zoom-in and crossfade switch; older montages had one zoom setting for all
   cfg.items.forEach(i => { if (!ZOOMS.includes(i.zoom)) i.zoom = i.zoom === false ? "off" : "in"; if (i.fade === undefined) i.fade = true; });
   cfg.items = playOrder();
-  SP = speeds();
   bindTitle(); bindSettings(); showProject(); buildGrid(); refreshAll(true);
   select(cfg.items.length ? playOrder()[0].id : TITLE);
   poll();

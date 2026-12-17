@@ -127,7 +127,7 @@ def jpeg(im, quality=85):
 
 
 def new_item(name):
-    return {"name": name, "id": name, "include": True, "speed": "normal",
+    return {"name": name, "id": name, "include": True, "beats": R.DEFAULT_BEATS,
             "scale": 1.0, "x": 0.0, "y": 0.0, "zoom": "in", "fade": True}
 
 
@@ -151,7 +151,7 @@ def state():
     return {"config": cfg, "meta": meta, "projects": list_projects(),
             "current": os.path.basename(_proj.dir), "folder": _proj.dir, "root": ROOT,
             "output": _proj.output(cfg), "output_audio": _proj.output(cfg, audio=True), "max_scale": R.MAX_SCALE, "tail": R.TAIL,
-            "min_normal": R.MIN_NORMAL, "version": VERSION, "rev": _rev}
+            "version": VERSION, "rev": _rev}
 
 
 def run_render(project, cfg, audio):
@@ -399,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             # a montage file: order, timings, framing, cards and settings. The pictures
             # themselves are the project's; drawings the file names but the project
             # does not have are left out and reported.
-            new = R.normalize(json.loads(body))
+            new = R.normalize(json.loads(body), _proj.has)
             old = _proj.load()
             assert new["items"], "no drawings in this file"
             items = [it for it in new["items"] if _proj.has(it["name"])]

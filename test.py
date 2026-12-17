@@ -44,25 +44,45 @@ class Rules(unittest.TestCase):
         cfg = R.normalize({"items": [{"name": "a"}, {"name": "a"}]})
         self.assertEqual(len({i["id"] for i in cfg["items"]}), 2)
 
-    def test_timeline_hits_the_target(self):
+    def test_older_projects_become_beats(self):
+        # 60 s, title 1.5 s, tail 0.4 s: fast + normal + slow = 3 units of 19.37 s; no tempo, so 120 BPM
+        cfg = R.normalize(self.legacy())
+        self.assertEqual(cfg["settings"]["bpm"], 120)
+        self.assertNotIn("target", cfg["settings"])
+        beats = {i["id"]: i["beats"] for i in cfg["items"]}
+        self.assertEqual(beats["Character_2026-02_A_01"], 19)              # fast: 9.68 s
+        self.assertEqual(beats["Character_2026-01_A_01"], 39)              # normal: 19.37 s
+        self.assertEqual(beats["Character_2026-01_A_01#2"], 58)            # slow: 29.05 s
+        self.assertNotIn("speed", cfg["items"][0])
+        # with the project's own tempo, and a time set by hand kept on top of its nearest beat count
+        old = self.legacy()
+        old["settings"].update(target=10, bpm=91)
+        old["title"]["enabled"] = False
+        old["items"] = [{"name": "a", "speed": "fast"}, {"name": "b"}, {"name": "c", "dur": 2.1}]
+        cfg = R.normalize(old)                                             # 7.5 s for 1.5 units: 2.5 s and 5 s
+        self.assertEqual([i["beats"] for i in cfg["items"]], [4, 8, 3])    # one beat is 0.659 s
+        self.assertEqual(cfg["items"][2]["dur"], 2.1)
+        self.assertEqual(R.normalize({"items": [{"name": "a"}]})["items"][0]["beats"], R.DEFAULT_BEATS)
+
+    def test_timeline_in_beats(self):
         cfg = R.normalize(self.legacy())
         cfg["end"].update(enabled=True, duration=2.0)
+        cfg["settings"]["bpm"] = 100
+        for it, b in zip(cfg["items"], (1, 2, 1.5, 4)):
+            it["beats"] = b
+        cfg = R.normalize(cfg)
         tl = R.timeline(cfg)
         self.assertEqual([k for k, _, _ in tl], ["title", "item", "item", "item", "end"])
         self.assertEqual(tl[1][1]["name"], "Character_2026-01_A_01")      # January before February
-        self.assertAlmostEqual(R.total_seconds(cfg), 60, places=6)
-        sp = R.speed_seconds(cfg)
-        self.assertAlmostEqual(sp["fast"], sp["normal"] / 2)
-        self.assertAlmostEqual(sp["slow"], sp["normal"] * 1.5)
+        self.assertEqual([round(d, 6) for _, _, d in tl[1:4]], [1.2, 0.9, 0.6])
+        self.assertAlmostEqual(R.total_seconds(cfg), 1.5 + 2.7 + 2.0 + R.TAIL, places=6)
 
     def test_times_set_by_hand(self):
         cfg = R.normalize(self.legacy())
         cfg["items"][1]["dur"] = 7.25                     # January, first
         cfg = R.normalize(cfg)
-        tl = R.timeline(cfg)
-        self.assertEqual(tl[1][2], 7.25)
-        self.assertAlmostEqual(R.total_seconds(cfg), 60, places=6)       # the others share what is left
-        self.assertAlmostEqual(tl[3][2] * 3, tl[2][2], places=6)         # fast is still a third of slow
+        self.assertEqual(R.timeline(cfg)[1][2], 7.25)
+        self.assertEqual(cfg["items"][1]["beats"], 39)    # the beats stay underneath
         self.assertNotIn("dur", R.normalize({"items": [{"name": "a", "dur": 0}]})["items"][0])
 
     def test_missing_images_are_left_out(self):
@@ -153,10 +173,10 @@ class Projects(unittest.TestCase):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
                         os.path.join(self.proj.audio, "beep.wav")], check=True)
         cfg = self.proj.load()
-        cfg["items"] = [{"name": n} for n in self.proj.names()]
+        cfg["items"] = [{"name": n, "beats": b} for n, b in zip(self.proj.names(), (1, 1, 2))]
         cfg["title"].update(enabled=True, heading="Test", duration=0.5)
         cfg["end"].update(enabled=True, heading="End", duration=0.5, bg="plain")
-        cfg["settings"]["target"] = 3
+        cfg["settings"]["bpm"] = 150                     # 0.4 s a beat: 1.6 s of drawings, 3 s in all
         cfg["audio"] = "beep.wav"
         cfg = R.normalize(cfg)
         seen = []
@@ -185,8 +205,8 @@ class Projects(unittest.TestCase):
 
         def last_half_second(fade):
             cfg = self.proj.load()
-            cfg.update(items=[{"name": "a"}], audio="beep.wav")
-            cfg["settings"].update(target=2, audio_fade=fade)
+            cfg.update(items=[{"name": "a", "beats": 4}], audio="beep.wav")
+            cfg["settings"].update(bpm=150, audio_fade=fade)
             out = R.render(self.proj, R.normalize(cfg))[-1]
             err = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "1.5", "-i", out, "-vn", "-af", "volumedetect",
                                   "-f", "null", "-"], capture_output=True, text=True).stderr
@@ -196,8 +216,8 @@ class Projects(unittest.TestCase):
 
         def half_second(start, at=0.0):
             cfg = self.proj.load()
-            cfg.update(items=[{"name": "a"}], audio="beep.wav")
-            cfg["settings"].update(target=2, audio_fade=0, audio_start=start)
+            cfg.update(items=[{"name": "a", "beats": 4}], audio="beep.wav")
+            cfg["settings"].update(bpm=150, audio_fade=0, audio_start=start)
             out = R.render(self.proj, R.normalize(cfg))[-1]
             err = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(at), "-t", "0.5", "-i", out, "-vn", "-af", "volumedetect",
                                   "-f", "null", "-"], capture_output=True, text=True).stderr
