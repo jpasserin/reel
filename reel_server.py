@@ -126,6 +126,19 @@ def jpeg(im, quality=85):
     return buf.getvalue()
 
 
+_page = None
+
+
+def page():
+    """The editor page as it was when Reel started: after an update, a page newer than the
+    running renderer would offer things the renderer does not know yet."""
+    global _page
+    if _page is None:
+        with open(os.path.join(R.HERE, "index.html"), "rb") as f:
+            _page = f.read()
+    return _page
+
+
 def label_month(q):
     """The month written on a drawing: the one it was moved to (m=), else the one in its name."""
     return R.month_name(q["m"]) if R.valid_month(q.get("m")) else R.month_of(q["name"])
@@ -216,8 +229,7 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path == "/":
-                with open(os.path.join(R.HERE, "index.html"), "rb") as f:
-                    return self.send(f.read(), "text/html; charset=utf-8")
+                return self.send(page(), "text/html; charset=utf-8")
             if u.path == "/icon.svg":
                 with open(os.path.join(R.HERE, "icon.svg"), "rb") as f:
                     return self.send(f.read(), "image/svg+xml", cache=True)
