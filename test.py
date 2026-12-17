@@ -193,6 +193,19 @@ class Projects(unittest.TestCase):
             return float(err.split("mean_volume:")[1].split("dB")[0])
 
         self.assertLess(last_half_second(1.0), last_half_second(0) - 6)     # clearly quieter when faded
+
+        def half_second(start, at=0.0):
+            cfg = self.proj.load()
+            cfg.update(items=[{"name": "a"}], audio="beep.wav")
+            cfg["settings"].update(target=2, audio_fade=0, audio_start=start)
+            out = R.render(self.proj, R.normalize(cfg))[-1]
+            err = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(at), "-t", "0.5", "-i", out, "-vn", "-af", "volumedetect",
+                                  "-f", "null", "-"], capture_output=True, text=True).stderr
+            return float(err.split("mean_volume:")[1].split("dB")[0])
+
+        self.assertLess(half_second(-1.0), half_second(0) - 30)             # the music comes in a second late
+        self.assertGreater(half_second(-1.0, 1.2), half_second(0) - 3)      # and is there after that
+        self.assertLess(half_second(4.8, 0.5), half_second(0, 0.5) - 30)    # only 0.2 s of the track is left
         wave = R.waveform(os.path.join(self.proj.audio, "beep.wav"))
         self.assertAlmostEqual(wave["duration"], 5.0, places=1)
         self.assertEqual(len(wave["peaks"]), 500)

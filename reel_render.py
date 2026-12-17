@@ -86,6 +86,7 @@ CARD_DEFAULTS = {
 SETTINGS_DEFAULTS = {
     "target": 60, "fast_ratio": 0.5, "slow_ratio": 1.5, "fade": 0.4, "month_label": False, "bpm": 0,
     "audio_fade": 0.6,      # seconds of fade-out at the end of the music; 0 = cut
+    "audio_start": 0,       # seconds: above 0 the music starts that far into the track, below 0 it comes in that late
 }
 
 
@@ -700,7 +701,16 @@ def render(project, cfg=None, progress=None, cancel=None, audio="auto"):
             # same pictures, the music in place of the silence: from its start, cut to the
             # reel's length, faded out if asked
             out_fade = min(max(float(s.get("audio_fade", 0.6)), 0.0), seconds)
-            chain = f"[1:a]aresample=44100,apad,atrim=0:{seconds:.3f}"
+            try:
+                a0 = float(s.get("audio_start") or 0)
+            except (TypeError, ValueError):
+                a0 = 0.0
+            chain = "[1:a]aresample=44100"
+            if a0 > 0:          # skip the beginning of the track
+                chain += f",atrim=start={a0:.3f},asetpts=PTS-STARTPTS"
+            elif a0 < 0:        # silence first
+                chain += f",adelay={round(-a0 * 1000)}:all=1"
+            chain += f",apad,atrim=0:{seconds:.3f}"
             if out_fade > 0:
                 chain += f",afade=t=out:st={seconds - out_fade:.3f}:d={out_fade:.3f}"
             with_music = project.output(cfg, audio=True)

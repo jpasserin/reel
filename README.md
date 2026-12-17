@@ -78,7 +78,10 @@ the other (text, avatar, background, time).
 ### Music and rhythm
 
 **Settings → Music**: choose one audio file (MP3, M4A, WAV, AAC, OGG, FLAC,
-Opus). It plays from its start, stops at the end of the reel with a **fade-out**
+Opus). It plays from its start — or from **Start at** seconds into the
+track; a negative value lets the reel run that long before the music comes in
+(the same field is in the timeline bar as *Music starts at*, where the waveform
+slides under the drawings as you change it) — stops at the end of the reel with a **fade-out**
 whose length you set (0 = a plain cut), and is heard in *Play preview*. There
 is no other audio editing. *Render video* asks which
 version to write: **without audio** (`<name>.mp4`, silent, for adding the music
