@@ -447,7 +447,6 @@ class Card:
             sh = sh.filter(ImageFilter.GaussianBlur(14 * k)).point(lambda v: min(255, int(v * 1.3)))
             base.paste(Image.new("RGB", base.size, (0, 0, 0)), (0, 0), sh)
         texts(ImageDraw.Draw(base), self.CREAM, self.ACCENT)
-        self.avatar = None
         if im:
             # thin ring around the avatar
             ring = round(6 * k) + 1
@@ -458,29 +457,20 @@ class Card:
             rr -= ring * 2
             bd.ellipse((self.cx * 2 - rr, self.cy * 2 - rr, self.cx * 2 + rr, self.cy * 2 + rr), fill=0)
             base.paste(Image.new("RGB", base.size, self.CREAM), (0, 0), big.resize(base.size, Image.LANCZOS))
-            # avatar: square crop of the picture, kept a little larger for the slow zoom
+            # avatar: square crop of the picture; it stays still
             # the square crop stays inside the picture
             side = min(im.width * min(max(float(card["avatar_zoom"]), 0.05), 1.0), im.height)
             ax = min(max(im.width * float(card["avatar_x"]), side / 2), im.width - side / 2)
             ay = min(max(im.height * float(card["avatar_y"]), side / 2), im.height - side / 2)
             box = (ax - side / 2, ay - side / 2, ax + side / 2, ay + side / 2)
-            src = round(self.d * 1.2)
-            self.avatar = im.resize((src, src), Image.LANCZOS, box=box)
+            av = im.resize((self.d, self.d), Image.LANCZOS, box=box)
             m = Image.new("L", (self.d * 4, self.d * 4), 0)
             ImageDraw.Draw(m).ellipse((0, 0, self.d * 4 - 1, self.d * 4 - 1), fill=255)
-            self.mask = m.resize((self.d, self.d), Image.LANCZOS)
+            base.paste(av, (self.cx - self.d // 2, self.cy - self.d // 2), m.resize((self.d, self.d), Image.LANCZOS))
         self.base = base
 
     def render(self, t):
-        if not self.avatar:
-            return self.base
-        frame = self.base.copy()
-        z = 1 + min(ZOOM_RATE * 2 * max(t, 0), 0.15)
-        s = self.avatar.width / z
-        o = (self.avatar.width - s) / 2
-        av = self.avatar.resize((self.d, self.d), Image.LANCZOS, box=(o, o, o + s, o + s))
-        frame.paste(av, (self.cx - self.d // 2, self.cy - self.d // 2), self.mask)
-        return frame
+        return self.base                                # a card is a still picture
 
 
 # ---------------------------------------------------------------- slides

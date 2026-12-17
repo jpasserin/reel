@@ -120,7 +120,8 @@ class Projects(unittest.TestCase):
         back = R.Card({"heading": "Hello", "bg": "back", "bg_blur": 20, "bg_dim": 0.5, "avatar": "back"}, load, 270, 480)
         px = back.render(0).getpixel((5, 5))
         self.assertEqual(px, (20, 45, 100))                    # the picture, darkened by half
-        self.assertTrue(back.render(0).tobytes() != back.render(3).tobytes())     # the avatar zooms
+        self.assertTrue(back.render(0).tobytes() == back.render(3).tobytes())     # the avatar stays still
+        self.assertGreater(back.render(0).getpixel((135, 192))[0], 200)           # and is there: its yellow centre mark
         gone = R.Card({"heading": "Hello", "bg": "nothing here"}, load, 270, 480).render(0)
         self.assertEqual(gone.getpixel((5, 5)), R.Card.BG)
 
